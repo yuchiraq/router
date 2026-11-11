@@ -1,26 +1,58 @@
 <!DOCTYPE html>
 <html lang="ru" data-theme="dark">
 <head>
-    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-    <meta name="robots" content="noindex,nofollow"><title>Небольшая пауза · Router by Qoncept</title>
-    <link rel="stylesheet" href="/_router/maintenance/assets/maintenance.css">
-    <script src="/_router/maintenance/assets/maintenance.js" defer></script>
-    <script src="/_router/maintenance/assets/visual.js" type="module"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Небольшая пауза · Router by Qoncept</title>
+    <link rel="stylesheet" href="/_router/maintenance/assets/maintenance.css?v=3">
+    <script src="/_router/maintenance/assets/maintenance.js?v=3" defer></script>
+    <script src="/_router/maintenance/assets/visual.js?v=3" defer></script>
 </head>
 <body data-preview="{{if .Preview}}true{{else}}false{{end}}">
-    <div id="fluid-surface" aria-hidden="true"><canvas id="flow-field"></canvas></div>
-    <div class="visual-shade" aria-hidden="true"></div>
     <header class="topbar">
-        <a class="brand" href="https://qoncept.by" target="_blank" rel="noopener noreferrer"><img src="/_router/maintenance/assets/qoncept.svg" width="32" height="26" alt=""><span class="brand-lockup"><strong>Router</strong><small>by Qoncept</small></span></a>
-        <div class="top-actions">{{if .Preview}}<span class="preview-label">Предпросмотр</span>{{end}}<button id="motion-button" class="icon-button" type="button" title="Остановить движение" aria-label="Остановить движение" aria-pressed="false"><span class="icon motion-icon" aria-hidden="true"></span></button><button id="theme-button" class="icon-button" type="button" title="Переключить тему" aria-label="Переключить тему"><span class="icon theme-icon" aria-hidden="true"></span></button></div>
+        <a class="brand" href="https://qoncept.by" target="_blank" rel="noopener noreferrer">
+            <span class="brand-mark"><img src="/_router/maintenance/assets/qoncept.svg" width="23" height="17" alt=""></span>
+            <span class="brand-lockup"><strong>Router</strong><small>by Qoncept</small></span>
+        </a>
+        <div class="top-actions">
+            {{if .Preview}}<span class="preview-label">Предпросмотр</span>{{end}}
+            <button id="motion-button" class="icon-button" type="button" title="Остановить движение" aria-label="Остановить движение" aria-pressed="false" hidden>
+                <span class="icon motion-icon" aria-hidden="true"></span>
+            </button>
+            <button id="theme-button" class="icon-button" type="button" title="Переключить тему" aria-label="Переключить тему">
+                <span class="icon theme-icon" aria-hidden="true"></span>
+            </button>
+        </div>
     </header>
-    <main class="intro">
-        <div class="status-badge"><span class="status-dot" aria-hidden="true"></span><span id="service-label">{{if .Automatic}}Соединение прервано{{else}}Техническое обслуживание{{end}}</span></div>
-        <h1 id="page-title">Небольшая<br>пауза.</h1>
-        <p id="service-description">{{if .Automatic}}Ожидаем восстановления работы сайта.{{else}}На сайте идут технические работы.{{end}}</p>
-        <div class="availability-actions"><button class="primary-button" id="check-service" type="button"><span class="icon retry-icon" aria-hidden="true"></span>Проверить сайт</button><a id="return-link" class="primary-button" href="/" hidden>Вернуться на сайт<span class="icon right-icon" aria-hidden="true"></span></a></div>
-        <p id="check-result" class="check-result" role="status" aria-live="polite">{{if .Preview}}Предпросмотр страницы обслуживания{{else}}Проверяем доступность автоматически{{end}}</p>
+    <main class="maintenance">
+        <div class="intro">
+            <div class="service-status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="service-label">{{if .Automatic}}Соединение прервано{{else}}Техническое обслуживание{{end}}</span>
+            </div>
+            <h1 id="page-title"><span id="title-lead">Небольшая</span> <span id="title-accent" class="title-accent">пауза.</span></h1>
+            <p id="service-description">{{if .Automatic}}Ожидаем восстановления работы сайта.{{else}}На сайте идут технические работы.{{end}}</p>
+            <div class="availability-actions">
+                <button class="primary-button" id="check-service" type="button">
+                    <span class="icon retry-icon" aria-hidden="true"></span>Проверить сайт
+                </button>
+                <a id="return-link" class="primary-button" href="/" hidden>
+                    Вернуться на сайт<span class="icon right-icon" aria-hidden="true"></span>
+                </a>
+            </div>
+            <p id="check-result" class="check-result" role="status">{{if .Preview}}Проверка доступности отключена{{else}}Проверяем доступность автоматически{{end}}</p>
+        </div>
+        <div class="signal-panel">
+            <div class="signal-grid" aria-hidden="true">
+                <div class="signal-reticle"></div>
+                <canvas id="signal-canvas"></canvas>
+            </div>
+            <div class="signal-footer">
+                <span class="response-code">HTTP 503</span>
+                <span class="signal-bars" aria-hidden="true"></span>
+            </div>
+        </div>
     </main>
-    <footer><span class="visual-caption">FLOW / 01</span><span>Router by Qoncept</span></footer>
 </body>
 </html>
