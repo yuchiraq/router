@@ -96,7 +96,6 @@ summary { cursor:pointer; font-weight:600; }
 .ssh-current { font-weight:600; margin-bottom:10px; }
 .ssh-ip { font-family:var(--font-mono); }
 .ssh-row>div { overflow-wrap:anywhere; }
-canvas { width:100%!important; height:240px!important; }
 #log-console { height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface-color); padding:16px; font:12px/1.6 var(--font-mono); }
 .login-card { background:var(--surface-color); border:1px solid var(--border-color); border-radius:8px; padding:28px; }
 .login-card .card-body { padding:0; }

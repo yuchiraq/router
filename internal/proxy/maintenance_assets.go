@@ -5,12 +5,11 @@ import "net/http"
 // Explicit allowlist: no directory browsing or arbitrary panel files on public sites.
 var maintenanceAssets = map[string]string{
 	"maintenance.css": "maintenance.css", "maintenance.js": "maintenance.js",
-	"visual.js": "maintenance-visual.js", "pause.svg": "icons/pause.svg",
-	"network.svg": "icons/network.svg", "rotate-ccw.svg": "icons/rotate-ccw.svg",
-	"qoncept.svg":  "icons/qoncept.svg",
-	"arrow-up.svg": "icons/arrow-up.svg", "arrow-down.svg": "icons/arrow-down.svg",
-	"arrow-left.svg": "icons/arrow-left.svg", "arrow-right.svg": "icons/arrow-right.svg",
-	"sun-moon.svg": "icons/sun-moon.svg", "play.svg": "icons/play.svg",
+	"pause.svg": "icons/pause.svg", "favicon.svg": "icons/favicon.svg",
+	"rotate-ccw.svg":  "icons/rotate-ccw.svg",
+	"qoncept.svg":     "icons/qoncept.svg",
+	"arrow-right.svg": "icons/arrow-right.svg",
+	"sun-moon.svg":    "icons/sun-moon.svg", "play.svg": "icons/play.svg",
 }
 
 func ServeMaintenanceAsset(w http.ResponseWriter, r *http.Request) bool {

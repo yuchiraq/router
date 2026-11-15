@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Обзор сервера · Router by Qoncept</title>
-    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/static/styles.css?v=2">
     <link rel="stylesheet" href="/static/design.css">
     <script src="/static/panel.js" defer></script>
     <script src="/static/design.js" defer></script>
@@ -26,7 +27,7 @@
             .dashboard-canvas { min-height:1400px; }
         }
     </style>
-    <link rel="stylesheet" href="/static/dashboard.css">
+    <link rel="stylesheet" href="/static/dashboard.css?v=2">
     <script src="/static/speedtest.js" defer></script>
 </head>
 <body>
@@ -67,14 +68,7 @@
                 </dl>
                 <div class="speed-flow" aria-hidden="true">
                     <span class="speed-flow-node"><span class="icon" style="--icon:url(/static/icons/server.svg)"></span></span>
-                    <svg viewBox="0 0 300 72" preserveAspectRatio="none" focusable="false">
-                        <path class="speed-flow-track" d="M0 36H36Q48 36 56 24L66 12Q72 6 84 6H216Q228 6 234 12L244 24Q252 36 264 36H300"/>
-                        <path class="speed-flow-track" d="M0 36H105L117 25L134 46L150 36H300"/>
-                        <path class="speed-flow-track" d="M0 36H36Q48 36 56 48L66 60Q72 66 84 66H216Q228 66 234 60L244 48Q252 36 264 36H300"/>
-                        <path class="speed-flow-packet" pathLength="100" d="M0 36H36Q48 36 56 24L66 12Q72 6 84 6H216Q228 6 234 12L244 24Q252 36 264 36H300"/>
-                        <path class="speed-flow-packet" pathLength="100" d="M0 36H105L117 25L134 46L150 36H300"/>
-                        <path class="speed-flow-packet" pathLength="100" d="M0 36H36Q48 36 56 48L66 60Q72 66 84 66H216Q228 66 234 60L244 48Q252 36 264 36H300"/>
-                    </svg>
+                    <span class="speed-flow-lines"><span class="speed-flow-track"></span><span class="speed-flow-track"></span></span>
                     <span class="speed-flow-node"><span class="icon" style="--icon:url(/static/icons/network.svg)"></span></span>
                 </div>
             </div>

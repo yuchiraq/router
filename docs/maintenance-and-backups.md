@@ -26,7 +26,7 @@
 
 - Qoncept: фирменный знак из соседнего проекта `concept/static/logos/logob.svg`, монохромный вариант для интерфейса. Сайт: https://qoncept.by/.
 - Собственная реализация интерактивных эффектов по мотивам Animata: [Fluid tabs](https://animata.design/docs/tabs/fluid-tabs), [Interactive grid](https://animata.design/docs/background/interactive-grid), [Border trail](https://animata.design/docs/container/animated-border-trail), [Ripple button](https://animata.design/docs/button/ripple-button).
-- Анимация заглушки: объёмная фигура из точек рисуется на Canvas 2D. При настройке `prefers-reduced-motion` фигура статична по умолчанию. Кнопка паузы и скрытие вкладки останавливают движение.
+- Заглушка выглядит как полноэкранный цифровой ретранслятор: прицел следует за курсором, клик или касание пускает сигнал. При `prefers-reduced-motion` эффекты выключены по умолчанию. Кнопка паузы и скрытие вкладки также останавливают движение.
 - Иконки Lucide: локальные файлы и лицензия в `internal/panel/static/icons`.
 
 Для обновления нужны не только новый исполняемый файл, но и каталоги `internal/panel/static` и `internal/panel/templates`. Конфигурации и архивы заменять нельзя.

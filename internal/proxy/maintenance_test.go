@@ -94,15 +94,23 @@ func TestAutomaticMaintenanceAndRecovery(t *testing.T) {
 }
 
 func TestMaintenanceAssetAllowlist(t *testing.T) {
-	for _, path := range []string{"/_router/maintenance/assets/panel.js", "/_router/maintenance/assets/../../rules.json", "/_router/maintenance/assets/vendor/2048/game_manager.js"} {
+	for _, path := range []string{"/_router/maintenance/assets/panel.js", "/_router/maintenance/assets/visual.js", "/_router/maintenance/assets/../../rules.json", "/_router/maintenance/assets/vendor/2048/game_manager.js"} {
 		w := httptest.NewRecorder()
 		if !ServeMaintenanceAsset(w, httptest.NewRequest("GET", path, nil)) || w.Code != 404 {
 			t.Fatal("unlisted asset exposed", path, w.Code)
 		}
 	}
 	w := httptest.NewRecorder()
-	ServeMaintenanceAsset(w, httptest.NewRequest("POST", "/_router/maintenance/assets/visual.js", nil))
+	ServeMaintenanceAsset(w, httptest.NewRequest("POST", "/_router/maintenance/assets/favicon.svg", nil))
 	if w.Code != 405 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestMaintenanceFavicon(t *testing.T) {
+	t.Chdir("../..")
+	w := httptest.NewRecorder()
+	if !ServeMaintenanceAsset(w, httptest.NewRequest("GET", "/_router/maintenance/assets/favicon.svg", nil)) || w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("favicon: status %d, content type %q", w.Code, w.Header().Get("Content-Type"))
 	}
 }
