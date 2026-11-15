@@ -2,6 +2,7 @@
     const start = document.getElementById('speed-start');
     const stop = document.getElementById('speed-stop');
     const status = document.getElementById('speed-status');
+    const stage = document.getElementById('speed-stage');
     const result = document.getElementById('speed-result');
     const cooldown = document.getElementById('speed-cooldown');
     const number = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
@@ -27,6 +28,7 @@
         stop.hidden = !active;
         start.disabled = pending || data.state === 'disabled' || data.retry_in > 0;
         stop.disabled = pending || data.state === 'stopping';
+        stage.dataset.state = data.state;
         status.dataset.state = data.state;
         status.textContent = data.error || labels[data.state] || 'Данные недоступны.';
         cooldown.hidden = !data.retry_in;
@@ -62,6 +64,7 @@
             });
             if (response.status === 401) {
                 expired = true;
+                delete stage.dataset.state;
                 start.disabled = stop.disabled = true;
                 status.textContent = 'Сессия завершена. Войдите снова.';
                 return;

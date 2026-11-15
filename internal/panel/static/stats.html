@@ -18,7 +18,6 @@
         .dashboard-widget { position:absolute; margin:0; min-width:260px; min-height:220px; display:flex; flex-direction:column; }
         .dashboard-widget .card-header { cursor:grab; user-select:none; display:flex; align-items:center; gap:10px; }
         .dashboard-widget .card-body { flex:1; min-height:0; overflow:auto; }
-        .dashboard-widget canvas { min-height:220px; }
         .widget-handle { color:var(--text-secondary); font-size:18px; line-height:1; }
         .dashboard-widget.dragging { opacity:0.88; z-index:50; box-shadow:0 10px 30px rgba(0,0,0,.35); }
         .widget-resizer { position:absolute; right:8px; bottom:8px; width:16px; height:16px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 0 40%, var(--accent-blue) 40% 55%, transparent 55% 70%, var(--accent-blue) 70% 85%, transparent 85% 100%); }
@@ -59,12 +58,26 @@
                     <button class="btn btn-secondary" type="button" id="speed-stop" hidden><span class="icon" style="--icon:url(/static/icons/x.svg)" aria-hidden="true"></span>Отменить</button>
                 </div>
             </div>
-            <dl class="speed-metrics" aria-label="Последний успешный замер">
-                <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Скачивание</dt><dd><span id="speed-download">—</span> <small>Мбит/с</small></dd></div>
-                <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-up.svg)" aria-hidden="true"></span>Отдача</dt><dd><span id="speed-upload">—</span> <small>Мбит/с</small></dd></div>
-                <div><dt><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span>Задержка</dt><dd><span id="speed-ping">—</span> <small>мс</small></dd></div>
-                <div><dt>Джиттер</dt><dd><span id="speed-jitter">—</span> <small>мс</small></dd></div>
-            </dl>
+            <div class="speed-stage" id="speed-stage">
+                <dl class="speed-metrics" aria-label="Последний успешный замер">
+                    <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Скачивание</dt><dd><span id="speed-download">—</span> <small>Мбит/с</small></dd></div>
+                    <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-up.svg)" aria-hidden="true"></span>Отдача</dt><dd><span id="speed-upload">—</span> <small>Мбит/с</small></dd></div>
+                    <div><dt><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span>Задержка</dt><dd><span id="speed-ping">—</span> <small>мс</small></dd></div>
+                    <div><dt>Джиттер</dt><dd><span id="speed-jitter">—</span> <small>мс</small></dd></div>
+                </dl>
+                <div class="speed-flow" aria-hidden="true">
+                    <span class="speed-flow-node"><span class="icon" style="--icon:url(/static/icons/server.svg)"></span></span>
+                    <svg viewBox="0 0 300 72" preserveAspectRatio="none" focusable="false">
+                        <path class="speed-flow-track" d="M0 36H36Q48 36 56 24L66 12Q72 6 84 6H216Q228 6 234 12L244 24Q252 36 264 36H300"/>
+                        <path class="speed-flow-track" d="M0 36H105L117 25L134 46L150 36H300"/>
+                        <path class="speed-flow-track" d="M0 36H36Q48 36 56 48L66 60Q72 66 84 66H216Q228 66 234 60L244 48Q252 36 264 36H300"/>
+                        <path class="speed-flow-packet" pathLength="100" d="M0 36H36Q48 36 56 24L66 12Q72 6 84 6H216Q228 6 234 12L244 24Q252 36 264 36H300"/>
+                        <path class="speed-flow-packet" pathLength="100" d="M0 36H105L117 25L134 46L150 36H300"/>
+                        <path class="speed-flow-packet" pathLength="100" d="M0 36H36Q48 36 56 48L66 60Q72 66 84 66H216Q228 66 234 60L244 48Q252 36 264 36H300"/>
+                    </svg>
+                    <span class="speed-flow-node"><span class="icon" style="--icon:url(/static/icons/network.svg)"></span></span>
+                </div>
+            </div>
             <div class="speed-foot">
                 <div><p id="speed-status" role="status" tabindex="-1">Проверка доступности…</p><p id="speed-result" hidden></p></div>
                 <span id="speed-cooldown" hidden></span>
@@ -79,15 +92,15 @@
         <section class="dashboard-canvas" id="dashboard-canvas">
             <div class="card dashboard-widget" data-widget-id="memory" style="left:0px;top:0px;width:480px;height:320px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>Оперативная память</span></div>
-                <div class="card-body"><canvas id="memory-chart"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
+                <div class="card-body chart-body"><canvas id="memory-chart" role="img" aria-label="Использование оперативной памяти"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
             </div>
             <div class="card dashboard-widget" data-widget-id="cpu" style="left:500px;top:0px;width:480px;height:320px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>Процессор</span></div>
-                <div class="card-body"><canvas id="cpu-chart"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
+                <div class="card-body chart-body"><canvas id="cpu-chart" role="img" aria-label="Загрузка процессора"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
             </div>
             <div class="card dashboard-widget" data-widget-id="requests" style="left:1000px;top:0px;width:560px;height:320px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>Запросы по часам</span></div>
-                <div class="card-body"><canvas id="requests-chart"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
+                <div class="card-body chart-body"><canvas id="requests-chart" role="img" aria-label="Запросы по часам"></canvas></div><div class="widget-resizer" title="Изменить размер"></div>
             </div>
             <div class="card dashboard-widget" data-widget-id="ssh" style="left:0px;top:340px;width:760px;height:340px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>Подключения SSH</span></div>

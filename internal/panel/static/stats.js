@@ -22,16 +22,23 @@
                 var styles = getComputedStyle(document.documentElement);
                 var chartGrid = styles.getPropertyValue('--chart-grid').trim() || 'rgba(255, 255, 255, 0.1)';
                 var chartTick = styles.getPropertyValue('--chart-tick').trim() || '#a0a0a5';
+                var timeAxis = {grid: {color: chartGrid}, ticks: {color: chartTick, maxRotation: 0, maxTicksLimit: 8}};
+                var chartElements = {line: {borderWidth: 2}, point: {radius: 1, hoverRadius: 4, hitRadius: 8}};
+                function percentAxis() {
+                    return {
+                        grid: {color: chartGrid},
+                        min: 0, max: 100,
+                        ticks: {color: chartTick, stepSize: 25, callback: function(value) { return value + '%'; }}
+                    };
+                }
 
                 var chartOptions = {
                     animation: false,
                     responsive: true,
                     maintainAspectRatio: false,
+                    elements: chartElements,
                     scales: {
-                        x: {
-                            grid: { color: chartGrid },
-                            ticks: { color: chartTick }
-                        },
+                        x: timeAxis,
                         y: {
                             grid: { color: chartGrid },
                             ticks: { color: chartTick },
@@ -40,7 +47,7 @@
                     },
                     plugins: {
                         legend: {
-                            labels: { color: chartTick }
+                            labels: { color: chartTick, usePointStyle: true, boxWidth: 8, padding: 8 }
                         },
                         tooltip: {
                             callbacks: {}
@@ -50,7 +57,7 @@
                         intersect: false,
                         mode: 'index'
                     },
-                    tension: 0.4
+                    tension: 0.2
                 };
 
                 // --- Memory Chart ---
@@ -58,24 +65,10 @@
                     animation: false,
                     responsive: chartOptions.responsive,
                     maintainAspectRatio: chartOptions.maintainAspectRatio,
-                    scales: {
-                        x: {
-                            grid: { color: chartGrid },
-                            ticks: { color: chartTick }
-                        },
-                        y: {
-                            type: 'linear',
-                            display: true,
-                            position: 'left',
-                            grid: { color: chartGrid },
-                            ticks: { color: '#32876d' },
-                            beginAtZero: true,
-                            suggestedMax: 100,
-                            title: { display: true, text: '%', color: '#32876d' }
-                        }
-                    },
+                    elements: chartElements,
+                    scales: {x: timeAxis, y: percentAxis()},
                     plugins: {
-                        legend: chartOptions.plugins.legend,
+                        legend: {display: false},
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
@@ -114,24 +107,10 @@
                     animation: false,
                     responsive: chartOptions.responsive,
                     maintainAspectRatio: chartOptions.maintainAspectRatio,
-                    scales: {
-                        x: {
-                            grid: { color: chartGrid },
-                            ticks: { color: chartTick }
-                        },
-                        y: {
-                            type: 'linear',
-                            display: true,
-                            position: 'left',
-                            grid: { color: chartGrid },
-                            ticks: { color: '#927136' },
-                            beginAtZero: true,
-                            suggestedMax: 100,
-                            title: { display: true, text: '%', color: '#927136' }
-                        }
-                    },
+                    elements: chartElements,
+                    scales: {x: timeAxis, y: percentAxis()},
                     plugins: {
-                        legend: chartOptions.plugins.legend,
+                        legend: {display: false},
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
@@ -191,7 +170,6 @@
                         var color = colors.getPropertyValue(index === 0 ? '--accent-green' : '--accent-amber').trim();
                         chart.data.datasets[0].borderColor = color;
                         chart.data.datasets[0].backgroundColor = color + '20';
-                        chart.options.scales.y.title.color = color;
                     });
                     [memoryChart,cpuChart,requestsChart].forEach(function(chart) {
                         Object.values(chart.options.scales).forEach(function(scale) { scale.grid.color = colors.getPropertyValue('--chart-grid').trim(); scale.ticks.color = colors.getPropertyValue('--chart-tick').trim(); });
