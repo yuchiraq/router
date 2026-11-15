@@ -11,4 +11,5 @@ certs/
 
 # Build artifacts
 router
+/artifacts/
 *.log

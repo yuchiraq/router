@@ -28,6 +28,7 @@
         }
     </style>
     <link rel="stylesheet" href="/static/dashboard.css">
+    <script src="/static/speedtest.js" defer></script>
 </head>
 <body>
     <nav class="nav">
@@ -46,6 +47,29 @@
         <div class="header">
             <h1>Обзор сервера</h1>
         </div>
+
+        <section class="speed-test" aria-labelledby="speed-title">
+            <div class="speed-heading">
+                <div class="speed-title">
+                    <span class="speed-symbol"><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span></span>
+                    <div><h2 id="speed-title">Скорость интернета</h2><p>Канал сервера · LibreSpeed</p></div>
+                </div>
+                <div class="speed-actions">
+                    <button class="btn" type="button" id="speed-start" disabled><span class="icon" style="--icon:url(/static/icons/play.svg)" aria-hidden="true"></span>Запустить тест</button>
+                    <button class="btn btn-secondary" type="button" id="speed-stop" hidden><span class="icon" style="--icon:url(/static/icons/x.svg)" aria-hidden="true"></span>Отменить</button>
+                </div>
+            </div>
+            <dl class="speed-metrics" aria-label="Последний успешный замер">
+                <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Скачивание</dt><dd><span id="speed-download">—</span> <small>Мбит/с</small></dd></div>
+                <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-up.svg)" aria-hidden="true"></span>Отдача</dt><dd><span id="speed-upload">—</span> <small>Мбит/с</small></dd></div>
+                <div><dt><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span>Задержка</dt><dd><span id="speed-ping">—</span> <small>мс</small></dd></div>
+                <div><dt>Джиттер</dt><dd><span id="speed-jitter">—</span> <small>мс</small></dd></div>
+            </dl>
+            <div class="speed-foot">
+                <div><p id="speed-status" role="status" tabindex="-1">Проверка доступности…</p><p id="speed-result" hidden></p></div>
+                <span id="speed-cooldown" hidden></span>
+            </div>
+        </section>
 
         <div class="stats-toolbar">
             <p id="stats-status" role="status">Загрузка показателей…</p>

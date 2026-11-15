@@ -20,6 +20,7 @@ import (
 )
 
 var upgrader = websocket.Upgrader{
+	HandshakeTimeout: 5 * time.Second,
 	CheckOrigin: func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
@@ -45,6 +46,7 @@ type Handler struct {
 	gptClient   *gpt.Client
 	notifier    *notify.TelegramNotifier
 	diskMonitor *notify.DiskMonitor
+	speedTest   *SpeedTest
 }
 
 func (h *Handler) SetDiskMonitor(m *notify.DiskMonitor) { h.diskMonitor = m }
@@ -362,6 +364,11 @@ func (h *Handler) StatsData(w http.ResponseWriter, r *http.Request) {
 // Logs handles the websocket connection for logs
 func (h *Handler) Logs(w http.ResponseWriter, r *http.Request) {
 	h.basicAuth(func(w http.ResponseWriter, r *http.Request) {
+		// Subscribe before acknowledging the handshake so the first live log isn't lost.
+		ch := make(chan []byte, 256)
+		h.broadcaster.AddListener(ch)
+		defer h.broadcaster.RemoveListener(ch)
+
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			clog.Errorf("Failed to upgrade to websockets: %v", err)
@@ -380,10 +387,6 @@ func (h *Handler) Logs(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}()
-
-		ch := make(chan []byte, 256)
-		h.broadcaster.AddListener(ch)
-		defer h.broadcaster.RemoveListener(ch)
 
 		heartbeat := time.NewTicker(15 * time.Second)
 		defer heartbeat.Stop()

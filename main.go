@@ -108,6 +108,7 @@ func main() {
 		panelMux := http.NewServeMux()
 		panelHandler := panel.NewHandler(store, adminStore, stats, broadcaster, ipReputation, backupStore, notifyStore, gptStore, gptClient, notifier)
 		panelHandler.SetDiskMonitor(diskMonitor)
+		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 
 		// Serve static files
 		panelMux.Handle("/static/", panel.StaticAssets("internal/panel/static"))
@@ -123,6 +124,7 @@ func main() {
 		panelMux.HandleFunc("/notifications", panelHandler.Notifications)
 		panelMux.HandleFunc("/settings", panelHandler.Settings)
 		panelMux.HandleFunc("/stats/data", panelHandler.StatsData)
+		panelMux.HandleFunc("/stats/speedtest", panelHandler.SpeedTest)
 		panelMux.HandleFunc("/backups/data", panelHandler.BackupsData)
 		panelMux.HandleFunc("/backups/config", panelHandler.SaveBackupsConfig)
 		panelMux.HandleFunc("/backups/delete", panelHandler.DeleteBackupJob)
