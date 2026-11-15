@@ -9,7 +9,7 @@
   var b=new URLSearchParams(); b.set('username',document.getElementById('username').value.trim()); b.set('password',document.getElementById('password').value);
   fetch('/account/config',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b.toString()})
    .then(function(r){if(!r.ok) throw new Error('Не удалось сохранить аккаунт. Проверьте логин и пароль.'); return r.json();})
-   .then(function(){document.getElementById('password').value=''; document.getElementById('account-name').textContent=document.getElementById('username').value; setStatus('Изменения сохранены',false);})
+   .then(function(){document.getElementById('password').value=''; document.getElementById('account-name').textContent=document.getElementById('username').value; setStatus('Изменения сохранены',false); document.dispatchEvent(new Event('router-account-updated'));})
    .catch(function(e){setStatus(window.RouterUI.errorMessage(e),true)})
    .finally(function(){document.getElementById('save-btn').disabled=false;document.getElementById('save-btn').textContent='Сохранить изменения';});
  });

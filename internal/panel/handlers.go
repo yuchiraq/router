@@ -47,6 +47,7 @@ type Handler struct {
 	notifier    *notify.TelegramNotifier
 	diskMonitor *notify.DiskMonitor
 	speedTest   *SpeedTest
+	passkeys    *Passkeys
 }
 
 func (h *Handler) SetDiskMonitor(m *notify.DiskMonitor) { h.diskMonitor = m }
@@ -985,12 +986,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.clearLoginFailures(clientIP)
-	token := h.createSession()
-	if token == "" {
+	if !h.issueSession(w, r) {
 		http.Error(w, "Не удалось создать сессию", http.StatusServiceUnavailable)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "router_session", Value: token, Path: "/", HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteStrictMode, MaxAge: 86400})
 	w.WriteHeader(http.StatusNoContent)
 }
 

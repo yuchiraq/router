@@ -21,9 +21,11 @@
             <label class="field" style="margin-bottom:20px;">Пароль<input id="password" class="form-control" type="password" autocomplete="current-password" required></label>
             <button type="submit" class="btn" id="login-btn">Войти<span class="icon" style="--icon:url(/static/icons/arrow-right.svg)" aria-hidden="true"></span></button>
             </form>
-            <p id="status" style="margin-top:10px;color:var(--accent-red);"></p>
+            <button class="btn btn-secondary passkey-login" type="button" id="passkey-login" hidden><span class="icon" style="--icon:url(/static/icons/shield-check.svg)" aria-hidden="true"></span>Войти с ключом доступа</button>
+            <p id="status" role="status" style="margin-top:10px;color:var(--accent-red);"></p>
             <p class="auth-footer">Доступ для администратора</p>
     </main>
 <script src="/static/login.js" defer></script>
+<script src="/static/passkeys.js?v=1" defer></script>
 </body>
 </html>

@@ -11,8 +11,9 @@ import (
 )
 
 type AdminConfig struct {
-	Username     string `json:"username"`
-	PasswordHash string `json:"passwordHash"`
+	Username     string         `json:"username"`
+	PasswordHash string         `json:"passwordHash"`
+	Passkeys     []AdminPasskey `json:"passkeys,omitempty"`
 }
 
 type AdminStore struct {

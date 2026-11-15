@@ -97,6 +97,10 @@ func main() {
 	if !adminStore.Ready() {
 		clog.Fatalf("Admin credentials unavailable. For first setup set ADMIN_USER and a strong ADMIN_PASS (12-72 bytes); repair an existing admin.json instead of resetting it.")
 	}
+	passkeys, err := panel.NewPasskeys(os.Getenv("ROUTER_PASSKEY_ORIGIN"))
+	if err != nil {
+		clog.Warnf("Passkeys disabled: %v", err)
+	}
 	store.SetPanelAddress(panelAddr)
 	store.SetServiceDownListener(func(event storage.ServiceOutage) {
 		go notifier.NotifyServiceUnavailable(event)
@@ -109,16 +113,24 @@ func main() {
 		panelHandler := panel.NewHandler(store, adminStore, stats, broadcaster, ipReputation, backupStore, notifyStore, gptStore, gptClient, notifier)
 		panelHandler.SetDiskMonitor(diskMonitor)
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
+		panelHandler.SetPasskeys(passkeys)
 
 		// Serve static files
 		panelMux.Handle("/static/", panel.StaticAssets("internal/panel/static"))
 
 		panelMux.HandleFunc("/", panelHandler.Index)
 		panelMux.HandleFunc("/login", panelHandler.Login)
+		panelMux.HandleFunc("/passkeys/status", panelHandler.PasskeyStatus)
+		panelMux.HandleFunc("/passkeys/login/begin", panelHandler.PasskeyLoginBegin)
+		panelMux.HandleFunc("/passkeys/login/finish", panelHandler.PasskeyLoginFinish)
 		panelMux.HandleFunc("/logout", panelHandler.Logout)
 		panelMux.HandleFunc("/account", panelHandler.Account)
 		panelMux.HandleFunc("/account/data", panelHandler.AccountData)
 		panelMux.HandleFunc("/account/config", panelHandler.SaveAccountConfig)
+		panelMux.HandleFunc("/account/passkeys", panelHandler.PasskeyList)
+		panelMux.HandleFunc("/account/passkeys/register/begin", panelHandler.PasskeyRegisterBegin)
+		panelMux.HandleFunc("/account/passkeys/register/finish", panelHandler.PasskeyRegisterFinish)
+		panelMux.HandleFunc("/account/passkeys/revoke", panelHandler.PasskeyRevoke)
 		panelMux.HandleFunc("/stats", panelHandler.Stats)
 		panelMux.HandleFunc("/backups", panelHandler.Backups)
 		panelMux.HandleFunc("/notifications", panelHandler.Notifications)

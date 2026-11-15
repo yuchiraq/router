@@ -86,6 +86,15 @@ body { background:var(--bg-color); font-size:.9375rem; }
 @property --trail-angle {syntax:'<angle>';initial-value:0deg;inherits:false}
 @keyframes border-trail {to{--trail-angle:360deg}}
 .auth-content .field {margin-bottom:18px}.auth-content #login-btn{width:100%;margin-top:6px;justify-content:space-between}
+.passkey-login {width:100%;margin-top:10px;justify-content:center;gap:8px;text-wrap:balance}
+.passkey-list {list-style:none;padding:0;margin:0}
+.passkey-list li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-color)}
+.passkey-list strong,.passkey-list small {display:block;overflow-wrap:anywhere}
+.passkey-list small {color:var(--text-secondary)}
+.passkey-list .btn {flex:none}
+.passkey-enroll {display:grid;gap:12px;max-width:360px;margin-top:12px}
+.passkey-enroll .btn {gap:8px}
+.passkey-reset-note {color:var(--text-secondary)}
 .auth-footer {margin-top:24px!important;padding-top:20px;border-top:1px solid var(--border-color);font-size:.75rem!important}
 .interactive-grid {position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background-image:linear-gradient(var(--border-color) 1px,transparent 1px),linear-gradient(90deg,var(--border-color) 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(90deg,#0008,transparent 32%,transparent 68%,#0008)}
 .grid-light {position:absolute;width:51px;height:51px;background:var(--brand-soft);border:1px solid color-mix(in srgb,var(--brand) 25%,transparent);transition:opacity 1s;opacity:0}

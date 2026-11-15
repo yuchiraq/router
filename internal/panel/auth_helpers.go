@@ -67,6 +67,18 @@ func (h *Handler) createSession() string {
 	return token
 }
 
+func (h *Handler) issueSession(w http.ResponseWriter, r *http.Request) bool {
+	if cookie, err := r.Cookie("router_session"); err == nil {
+		h.invalidateSession(cookie.Value)
+	}
+	token := h.createSession()
+	if token == "" {
+		return false
+	}
+	http.SetCookie(w, &http.Cookie{Name: "router_session", Value: token, Path: "/", HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteStrictMode, MaxAge: 86400})
+	return true
+}
+
 func (h *Handler) invalidateSession(token string) {
 	if token == "" {
 		return
