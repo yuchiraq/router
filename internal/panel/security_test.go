@@ -2,6 +2,7 @@ package panel
 
 import (
 	"github.com/gorilla/websocket"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -117,27 +118,26 @@ func TestMutationOriginAndLimits(t *testing.T) {
 	}
 }
 
-func TestLoginSpoofingCookiesAndSessionRevocation(t *testing.T) {
+func TestLocalLoginCookiesAndSessionRevocation(t *testing.T) {
 	h := secureTestHandler(t)
-	login := func(ip, user, password, xff string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "https://panel.test/login", strings.NewReader(url.Values{"username": {user}, "password": {password}}.Encode()))
+	login := func(ip, user, password string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "https://localhost/login", strings.NewReader(url.Values{"username": {user}, "password": {password}}.Encode()))
 		r.RemoteAddr = ip + ":1234"
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.Header.Set("Origin", "https://panel.test")
-		r.Header.Set("X-Forwarded-For", xff)
+		r.Header.Set("Origin", "https://localhost")
 		w := httptest.NewRecorder()
 		h.Login(w, r)
 		return w
 	}
 	for i := 0; i < 5; i++ {
-		if w := login("192.0.2.5", "admin", "wrong", time.Now().String()); w.Code != 401 {
+		if w := login("127.0.0.1", "admin", "wrong"); w.Code != 401 {
 			t.Fatal(w.Code)
 		}
 	}
-	if w := login("192.0.2.5", "admin", "test-password-123", "8.8.8.8"); w.Code != 429 {
-		t.Fatal("XFF bypassed rate limit", w.Code)
+	if w := login("127.0.0.1", "admin", "test-password-123"); w.Code != 429 {
+		t.Fatal("rate limit bypassed", w.Code)
 	}
-	w := login("192.0.2.6", "admin", "test-password-123", "")
+	w := login("127.0.0.2", "admin", "test-password-123")
 	if w.Code != 204 {
 		t.Fatal(w.Code)
 	}
@@ -166,6 +166,51 @@ func TestLoginSpoofingCookiesAndSessionRevocation(t *testing.T) {
 	r.AddCookie(w.Result().Cookies()[0])
 	if !h.isAuthenticated(r) {
 		t.Fatal("replacement session invalid")
+	}
+}
+
+func TestPublicLoginAllowsOnlyPasskeys(t *testing.T) {
+	h := secureTestHandler(t)
+	h.templates = map[string]*template.Template{"login": template.Must(template.ParseFiles("static/login.html"))}
+	keys, err := NewPasskeys("https://panel.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetPasskeys(keys)
+	const passwordForm = "username=admin&password=test-password-123"
+	for _, c := range []struct{ url, peer, forwarded string }{
+		{"https://panel.test/login", "127.0.0.1:1234", ""},
+		{"http://localhost:8162/login", "127.0.0.1:1234", "http"},
+		{"https://localhost/login", "192.0.2.1:1234", ""},
+	} {
+		r := httptest.NewRequest("POST", c.url, strings.NewReader(passwordForm))
+		r.RemoteAddr = c.peer
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Router-Request", "1")
+		if c.forwarded != "" {
+			r.Header.Set("X-Forwarded-Proto", c.forwarded)
+		}
+		w := httptest.NewRecorder()
+		h.Login(w, r)
+		if w.Code != 403 || len(w.Result().Cookies()) != 0 {
+			t.Fatal(c, w.Code)
+		}
+	}
+	for _, test := range []struct {
+		url               string
+		password, passkey bool
+	}{
+		{"https://panel.test/login", false, true},
+		{"http://localhost:8162/login", true, false},
+		{"http://[::1]:8162/login", true, false},
+	} {
+		r := httptest.NewRequest("GET", test.url, nil)
+		r.RemoteAddr = "[::1]:1234"
+		w := httptest.NewRecorder()
+		h.Login(w, r)
+		if w.Code != 200 || strings.Contains(w.Body.String(), `id="password"`) != test.password || strings.Contains(w.Body.String(), `id="passkey-login"`) != test.passkey {
+			t.Fatal(test, w.Code, w.Body.String())
+		}
 	}
 }
 

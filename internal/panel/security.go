@@ -43,6 +43,27 @@ func localProxy(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// A loopback peer alone is insufficient: the public reverse proxy also uses loopback.
+func localPasswordLogin(r *http.Request) bool {
+	if !localProxy(r) {
+		return false
+	}
+	for name := range r.Header {
+		name = strings.ToLower(name)
+		if name == "forwarded" || name == "x-real-ip" || strings.HasPrefix(name, "x-forwarded-") {
+			return false
+		}
+	}
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1]
+		}
+	}
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
+}
+
 func secureRequest(r *http.Request) bool {
 	return r.TLS != nil || localProxy(r) && r.Header.Get("X-Forwarded-Proto") == "https"
 }

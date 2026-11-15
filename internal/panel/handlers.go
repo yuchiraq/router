@@ -76,6 +76,7 @@ func NewHandler(store *storage.RuleStore, adminStore *storage.AdminStore, stats 
 	templates["maintenance"] = template.Must(template.ParseFiles(
 		"internal/panel/templates/maintenance.html",
 	))
+	templates["login"] = template.Must(template.ParseFiles("internal/panel/static/login.html"))
 
 	return &Handler{
 		store:       store,
@@ -947,16 +948,24 @@ func (h *Handler) SaveSettingsConfig(w http.ResponseWriter, r *http.Request) {
 // Login serves and handles login form.
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	passwordAllowed := localPasswordLogin(r)
 	if r.Method == http.MethodGet {
 		if h.isAuthenticated(r) {
 			http.Redirect(w, r, "/", http.StatusFound)
 			return
 		}
-		http.ServeFile(w, r, "internal/panel/static/login.html")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := h.templates["login"].Execute(w, struct{ Password, Passkey bool }{passwordAllowed, h.passkeys.available(r)}); err != nil {
+			clog.Errorf("login page: %v", err)
+		}
 		return
 	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !passwordAllowed {
+		http.Error(w, "Вход по паролю доступен только напрямую через локальную панель", http.StatusForbidden)
 		return
 	}
 	if h.adminStore == nil {

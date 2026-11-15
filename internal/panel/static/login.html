@@ -16,16 +16,16 @@
             <div class="auth-emblem"><span class="icon" style="--icon:url(/static/icons/qoncept.svg)" aria-hidden="true"></span></div>
             <h1>Router <span class="login-byline">by Qoncept</span></h1>
             <p>Панель управления сервисами</p>
-            <form id="login-form">
+            {{if .Password}}<form id="login-form" method="post">
             <label class="field" style="margin-bottom:16px;">Логин<input id="username" class="form-control" autocomplete="username" required></label>
             <label class="field" style="margin-bottom:20px;">Пароль<input id="password" class="form-control" type="password" autocomplete="current-password" required></label>
             <button type="submit" class="btn" id="login-btn">Войти<span class="icon" style="--icon:url(/static/icons/arrow-right.svg)" aria-hidden="true"></span></button>
-            </form>
-            <button class="btn btn-secondary passkey-login" type="button" id="passkey-login" hidden><span class="icon" style="--icon:url(/static/icons/shield-check.svg)" aria-hidden="true"></span>Войти с ключом доступа</button>
-            <p id="status" role="status" style="margin-top:10px;color:var(--accent-red);"></p>
+            </form>{{end}}
+            {{if .Passkey}}<button class="btn {{if .Password}}btn-secondary {{end}}passkey-login" type="button" id="passkey-login" disabled><span class="icon" style="--icon:url(/static/icons/shield-check.svg)" aria-hidden="true"></span>Войти с ключом доступа</button>{{end}}
+            <p id="status" role="status" style="margin-top:10px;color:var(--accent-red);">{{if not (or .Password .Passkey)}}Вход недоступен по этому адресу.{{end}}</p>
             <p class="auth-footer">Доступ для администратора</p>
     </main>
-<script src="/static/login.js" defer></script>
-<script src="/static/passkeys.js?v=1" defer></script>
+{{if .Password}}<script src="/static/login.js" defer></script>{{end}}
+{{if .Passkey}}<script src="/static/passkeys.js?v=2" defer></script>{{end}}
 </body>
 </html>

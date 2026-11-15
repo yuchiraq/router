@@ -1,5 +1,7 @@
 (() => {
-    if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) return;
+    const login = document.getElementById('passkey-login');
+    const section = document.getElementById('passkeys');
+    const supported = window.isSecureContext && window.PublicKeyCredential && navigator.credentials;
 
     function bytes(value) {
         const normal = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -53,21 +55,23 @@
         return window.RouterUI.errorMessage(error);
     }
 
-    const login = document.getElementById('passkey-login');
-    const section = document.getElementById('passkeys');
-    api('/passkeys/status').then(({available}) => {
-        if (!available) return;
-        if (login) configureLogin();
-        if (section) configureAccount();
+    if (login) configureLogin();
+    if (section) api('/passkeys/status').then(({available}) => {
+        if (available) configureAccount();
     }).catch(() => {});
 
     function configureLogin() {
-        login.hidden = false;
         const passwordLogin = document.getElementById('login-btn');
         const status = document.getElementById('status');
+        if (!supported) {
+            status.textContent = 'Откройте панель в браузере с поддержкой ключей доступа.';
+            return;
+        }
+        login.disabled = false;
         login.addEventListener('click', async () => {
-            if (passwordLogin.disabled) return;
-            login.disabled = passwordLogin.disabled = true;
+            if (passwordLogin?.disabled) return;
+            login.disabled = true;
+            if (passwordLogin) passwordLogin.disabled = true;
             status.textContent = '';
             try {
                 const options = await api('/passkeys/login/begin', {});
@@ -76,7 +80,8 @@
                 location.assign('/');
             } catch (error) {
                 status.textContent = errorText(error);
-                login.disabled = passwordLogin.disabled = false;
+                login.disabled = false;
+                if (passwordLogin) passwordLogin.disabled = false;
             }
         });
     }
@@ -90,6 +95,7 @@
         const password = document.getElementById('passkey-password');
         const add = document.getElementById('passkey-add');
         const date = new Intl.DateTimeFormat('ru-RU', {dateStyle: 'medium'});
+        form.hidden = !supported;
 
         async function refresh(message) {
             const keys = await api('/account/passkeys');
