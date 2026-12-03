@@ -22,6 +22,15 @@
 <p id="status" class="status-line" role="status">Загрузка аккаунта…</p>
 <small class="passkey-reset-note" id="passkey-reset-note" hidden>Смена логина или пароля отвязывает ключи доступа.</small>
 </form>
+<section class="settings-section" aria-labelledby="password-access-title">
+<h2 id="password-access-title">Доступ</h2>
+<form id="password-access-form" class="passkey-enroll">
+<label class="password-access-switch"><span>Вход по паролю через интернет</span><input type="checkbox" role="switch" id="password-access-enabled" disabled></label>
+<label class="field">Текущий пароль<input class="form-control" id="password-access-confirm" type="password" autocomplete="current-password" maxlength="72" required disabled></label>
+<div><button class="btn btn-secondary" id="password-access-save" type="submit" disabled>Сохранить доступ</button></div>
+<p id="password-access-status" class="status-line" role="status"></p>
+</form>
+</section>
 <section class="settings-section passkeys-section" id="passkeys" hidden aria-labelledby="passkeys-title">
 <h2 id="passkeys-title">Ключи доступа</h2>
 <div>
@@ -36,7 +45,7 @@
 </section>
 <section class="settings-section" style="margin-top:24px;"><h2>Сессия</h2><div><button type="button" id="logout-btn" class="btn btn-secondary">Выйти из аккаунта</button></div></section>
 </main>
-<script src="/static/account.js" defer></script>
+<script src="/static/account.js?v=3" defer></script>
 <script src="/static/passkeys.js?v=2" defer></script>
 </body>
 </html>

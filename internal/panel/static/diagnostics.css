@@ -1,0 +1,61 @@
+.diagnostics-page {min-width:0}
+.diagnostics-page h2 {font-size:1.05rem;margin:0}
+.diagnostics-page h3 {font-size:.9375rem;margin:0;overflow-wrap:anywhere}
+.diagnostics-form {display:grid;gap:16px;border-block:1px solid var(--border-color);padding:20px 0}
+.diagnostics-target-row {display:flex;gap:10px;margin-top:8px;align-items:stretch}
+.diagnostics-target-row input {min-width:0;flex:1}
+.diagnostics-target-row .btn {display:flex;align-items:center;gap:8px;flex-shrink:0}
+.diagnostics-options {display:flex;gap:8px 24px;flex-wrap:wrap;border:0;padding:0;margin:0}
+.diagnostics-options legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.diagnostics-options label,.diagnostics-permission,.diagnostics-filter {display:flex;align-items:center;gap:8px;min-height:44px;font-size:.875rem}
+.diagnostics-page input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:var(--brand)}
+.diagnostics-port-options {max-width:780px;font-size:.8125rem;color:var(--text-secondary)}
+.diagnostics-port-options summary {cursor:pointer;min-height:34px;padding:4px 0}
+.diagnostics-port-options input {margin-top:8px;width:100%}
+.diagnostics-form .status-line {margin:0;min-height:1.5em}
+.diagnostics-results {padding:24px 0 16px}
+.diagnostics-section-heading,.diagnostics-report-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.diagnostics-section-heading .btn {display:flex;align-items:center;gap:8px}
+.diagnostics-report-heading {border-bottom:1px solid var(--border-color);padding:14px 0}
+.diagnostics-report-heading p,.diagnostics-scope,.diagnostics-port-options,.diagnostics-empty {color:var(--text-secondary)}
+.diagnostics-report-heading p {font-size:.8125rem;margin:6px 0 0}
+.diagnostics-running {display:flex;gap:12px;align-items:center;padding:18px 0;font-size:.875rem}
+.diagnostics-progress {display:block;width:24px;height:24px;border:2px solid var(--border-color);border-top-color:var(--brand);border-radius:50%;animation:diagnostics-spin 1s linear infinite}
+@keyframes diagnostics-spin {to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.diagnostics-progress{animation:none}}
+#diagnostics-error {color:var(--accent-red);overflow-wrap:anywhere}
+.diagnostics-addresses {display:grid;grid-template-columns:160px minmax(0,1fr);gap:8px;margin:12px 0 24px;font-size:.8125rem}
+.diagnostics-addresses dt {color:var(--text-secondary)}
+.diagnostics-addresses dd {margin:0;overflow-wrap:anywhere}
+.diagnostics-web {padding:18px 0;border-top:1px solid var(--border-color)}
+.diagnostics-web summary {display:flex;align-items:center;gap:8px;justify-content:space-between;cursor:pointer;min-height:44px;font-weight:600;overflow-wrap:anywhere}
+.diagnostics-web summary span {min-width:0}
+.diagnostics-web summary::after {content:'+';color:var(--text-secondary);font-size:18px}
+.diagnostics-web[open] summary::after {content:'−'}
+.diagnostics-web-meta {color:var(--text-secondary);font-size:.8125rem;margin:4px 0 12px;overflow-wrap:anywhere}
+.diagnostics-findings {list-style:none;padding:0;margin:0}
+.diagnostics-findings li {display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--border-color)}
+.diagnostics-findings strong {font-size:.875rem;font-weight:600}
+.diagnostics-findings p {margin:4px 0 0;color:var(--text-secondary);font-size:.8125rem;overflow-wrap:anywhere}
+.diagnostics-finding-icon {display:block;width:18px;height:18px;background:currentColor;mask:var(--icon) center/contain no-repeat}
+.diagnostics-findings li[data-level=warning] .diagnostics-finding-icon {color:var(--accent-amber);--icon:url(/static/icons/triangle-alert.svg)}
+.diagnostics-findings li[data-level=info] .diagnostics-finding-icon {color:var(--text-secondary);--icon:url(/static/icons/search.svg)}
+.diagnostics-findings li[data-level=ok] .diagnostics-finding-icon {color:var(--accent-green);--icon:url(/static/icons/circle-check.svg)}
+.diagnostics-header-values {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:.8125rem;margin-top:16px}
+.diagnostics-header-values dt {color:var(--text-secondary)}
+.diagnostics-header-values dd {margin:0 0 8px;overflow-wrap:anywhere;font-family:var(--font-mono)}
+.diagnostics-table-scroll {overflow:auto;max-height:420px;border-block:1px solid var(--border-color)}
+.diagnostics-table {width:100%;border-collapse:collapse;font-size:.8125rem;text-align:left;white-space:nowrap}
+.diagnostics-table th,.diagnostics-table td {padding:10px 12px;border-bottom:1px solid var(--border-color)}
+.diagnostics-table th {position:sticky;top:0;background:var(--surface-color);color:var(--text-secondary);font-weight:550}
+.diagnostics-table td:first-child {font-family:var(--font-mono)}
+.diagnostics-table tr[data-state=open] td:nth-child(4) {color:var(--accent-green);font-weight:650}
+#diagnostics-port-summary {color:var(--text-secondary);font-size:.8125rem}
+.diagnostics-history {padding-top:16px;border-top:1px solid var(--border-color)}
+.diagnostics-history ul {list-style:none;margin:12px 0 0;padding:0}
+.diagnostics-history button {width:100%;display:flex;gap:12px;justify-content:space-between;align-items:center;min-height:48px;padding:10px 8px;border:0;border-bottom:1px solid var(--border-color);background:none;color:var(--text-primary);text-align:left;font:inherit;cursor:pointer}
+.diagnostics-history button[aria-current=true] {background:var(--selected);box-shadow:inset 3px 0 var(--brand)}
+.diagnostics-history button span {overflow-wrap:anywhere;min-width:0}
+.diagnostics-history small {color:var(--text-secondary);white-space:nowrap;font-size:.75rem}
+.diagnostics-scope {font-size:.75rem;line-height:1.65;max-width:850px;margin-top:24px}
+@media(max-width:600px){.diagnostics-target-row{flex-direction:column}.diagnostics-target-row .btn{justify-content:center}.diagnostics-options{gap:0}.diagnostics-options label{width:100%}.diagnostics-addresses{grid-template-columns:1fr;gap:4px}.diagnostics-addresses dd{margin-bottom:8px}.diagnostics-history button{align-items:flex-start;flex-direction:column;gap:4px}}

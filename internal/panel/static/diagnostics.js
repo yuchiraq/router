@@ -1,0 +1,140 @@
+(() => {
+    const form = document.getElementById('diagnostics-form');
+    const start = document.getElementById('diagnostics-start');
+    const cancel = document.getElementById('diagnostics-cancel');
+    const download = document.getElementById('diagnostics-download');
+    const status = document.getElementById('diagnostics-status');
+    const report = document.getElementById('diagnostics-report');
+    const history = document.getElementById('diagnostics-history');
+    const onlyOpen = document.getElementById('diagnostics-only-open');
+    const time = new Intl.DateTimeFormat('ru-RU', {dateStyle:'short',timeStyle:'short'});
+    const states = {running:'Проверяется',stopping:'Останавливаем…',done:'Завершено',failed:'Не завершено',cancelled:'Отменено'};
+    const portStates = {open:'Открыт',closed:'Отказ в соединении',timeout:'Нет ответа (тайм-аут)',unreachable:'Недоступен',cancelled:'Не завершено'};
+    let data = {jobs:[],retryIn:0};
+    let selected;
+    let timer;
+    let busy = false;
+    let expired = false;
+    let rendered;
+
+    function element(tag, text, className) {
+        const el = document.createElement(tag);
+        if (text !== undefined) el.textContent = text;
+        if (className) el.className = className;
+        return el;
+    }
+    function active() { return data.jobs.find(job => ['running','stopping'].includes(job.state)); }
+    function selectedJob() { return data.jobs.find(job => job.id === selected) || data.jobs[0]; }
+    function render() {
+        start.disabled = expired || busy || !!active() || data.retryIn > 0;
+        const job = selectedJob();
+        document.getElementById('diagnostics-empty').hidden = !!job;
+        report.hidden = !job;
+        download.hidden = !job?.report;
+        cancel.hidden = !job || !['running','stopping'].includes(job.state);
+        cancel.disabled = busy || job?.state === 'stopping';
+        status.textContent = active() ? 'Проверка идёт на сервере. Можно перейти в другой раздел.' : data.retryIn ? `Повторная проверка через ${data.retryIn} с` : '';
+        const key = JSON.stringify([data.jobs,job?.id,onlyOpen.checked]);
+        if (key === rendered) return;
+        rendered = key;
+        history.replaceChildren();
+        for (const entry of data.jobs) {
+            const row = element('li');
+            const button = element('button'); button.type = 'button';
+            button.setAttribute('aria-current', String(entry.id === job?.id));
+            button.append(element('span', entry.target), element('small', `${time.format(new Date(entry.startedAt))} · ${states[entry.state]}`));
+            button.onclick = () => { selected = entry.id; render(); };
+            row.append(button); history.append(row);
+        }
+        if (!job) return;
+        document.getElementById('diagnostics-report-title').textContent = job.target;
+        document.getElementById('diagnostics-report-meta').textContent = `${time.format(new Date(job.startedAt))} · ${states[job.state]}`;
+        document.getElementById('diagnostics-running').hidden = !['running','stopping'].includes(job.state);
+        const error = document.getElementById('diagnostics-error'); error.hidden = !job.error; error.textContent = job.error || '';
+        const addresses = document.getElementById('diagnostics-addresses'); addresses.replaceChildren();
+        const web = document.getElementById('diagnostics-web-results');
+        const openDetails = new Set([...web.querySelectorAll('details[open]')].map(el => el.dataset.key));
+        web.replaceChildren();
+        const result = job.report;
+        if (result) {
+            addresses.append(element('dt','DNS / адреса'), element('dd',result.addresses.join(', ')), element('dt','Проверены'), element('dd',result.testedAddresses.join(', ')));
+            for (const item of result.web) {
+                const detail = element('details', undefined, 'diagnostics-web'); detail.dataset.key = `${job.id}:${item.url}:${item.ip}`;
+                detail.open = openDetails.has(detail.dataset.key) || result.web.length === 1;
+                const summary = element('summary'); summary.append(element('span',item.url), element('span',item.status ? `HTTP ${item.status}` : 'Нет ответа'));
+                detail.append(summary,element('p',`IP: ${item.ip}${item.redirect ? ` · Переход: ${item.redirect}` : ''}`,'diagnostics-web-meta'));
+                if (item.certificate) {
+                    const cert = item.certificate;
+                    detail.append(element('p',[cert.protocol, cert.notAfter && !cert.notAfter.startsWith('0001') ? `Сертификат до ${time.format(new Date(cert.notAfter))}` : '', cert.issuer].filter(Boolean).join(' · '),'diagnostics-web-meta'));
+                }
+                const findings = element('ul',undefined,'diagnostics-findings');
+                const all = [...item.findings];
+                if (item.error) all.unshift({level:'warning',title:'Не удалось получить HTTP-ответ',detail:item.error});
+                for (const finding of all) {
+                    const row = element('li'); row.dataset.level = finding.level;
+                    const icon = element('span',undefined,'diagnostics-finding-icon');icon.setAttribute('aria-hidden','true');
+                    const copy = element('div'); copy.append(element('strong',finding.title),element('p',finding.detail));row.append(icon,copy);findings.append(row);
+                }
+                detail.append(findings);
+                const headers = element('dl',undefined,'diagnostics-header-values');
+                for (const [name,value] of Object.entries(item.headers || {})) headers.append(element('dt',name),element('dd',value));
+                detail.append(headers); web.append(detail);
+            }
+        }
+        const ports = result?.ports || [];
+        document.getElementById('diagnostics-port-results').hidden = !ports.length;
+        document.getElementById('diagnostics-port-summary').textContent = `Открыто ${ports.filter(port=>port.state==='open').length} из ${ports.length} проверенных соединений. Названия сервисов предполагаются по номеру порта.`;
+        const rows = document.getElementById('diagnostics-port-rows'); rows.replaceChildren();
+        const filtered = ports.filter(port=>!onlyOpen.checked || port.state==='open');
+        for (const port of filtered) {
+            const row = element('tr'); row.dataset.state = port.state;
+            for (const cell of [port.ip,port.number,port.service || '—',portStates[port.state] || port.state,`${port.latencyMS} мс`]) row.append(element('td',cell));
+            rows.append(row);
+        }
+        if (!filtered.length) { const row = element('tr'); const cell = element('td','Открытых портов в проверенном списке не найдено');cell.colSpan=5;row.append(cell);rows.append(row); }
+    }
+
+    async function request(url, options) {
+        const response = await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),...options,headers:{Accept:'application/json','X-Router-Request':'1',...options?.headers}});
+        if (response.status === 401) { expired = true; throw new Error('Сеанс завершён. Войдите в панель снова.'); }
+        if (!response.ok) throw new Error((await response.text()).trim());
+        return response.json();
+    }
+    function schedule() {
+        clearTimeout(timer);
+        if (!expired && !document.hidden) timer = setTimeout(refresh,active() ? 2000 : data.retryIn ? 3000 : 15000);
+    }
+    async function refresh() {
+        if (busy || document.hidden) {schedule();return;}
+        busy=true;
+        try {data=await request('/diagnostics/data');busy=false;render();}
+        catch(error){status.textContent=window.RouterUI.errorMessage(error);start.disabled=true;}
+        finally{busy=false;schedule();}
+    }
+    form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (busy || active()) return;
+        busy=true; start.disabled=true; clearTimeout(timer);
+        try{
+            const options={target:document.getElementById('diagnostics-target').value.trim(),ports:document.getElementById('diagnostics-port-list').value,checkPorts:document.getElementById('diagnostics-ports').checked,checkWeb:document.getElementById('diagnostics-web').checked,authorized:document.getElementById('diagnostics-authorized').checked};
+            data=await request('/diagnostics/run',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-Router-Request':'1'},body:JSON.stringify(options)});
+            selected=data.jobs[0]?.id;busy=false;render();
+        }catch(error){busy=false;render();status.textContent=window.RouterUI.errorMessage(error);}
+        finally{busy=false;schedule();}
+    });
+    cancel.onclick=async()=>{
+        if(busy)return;
+        busy=true;cancel.disabled=true;
+        try{data=await request('/diagnostics/cancel',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','X-Router-Request':'1'},body:new URLSearchParams({id:selectedJob().id})});busy=false;render();}
+        catch(error){status.textContent=window.RouterUI.errorMessage(error);cancel.disabled=false;}
+        finally{busy=false;schedule();}
+    };
+    onlyOpen.onchange=render;
+    download.onclick=()=>{
+        const job=selectedJob();if(!job?.report)return;
+        const url=URL.createObjectURL(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}));
+        const link=element('a');link.href=url;link.download=`router-diagnostics-${job.id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
+    refresh();
+})();

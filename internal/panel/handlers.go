@@ -48,6 +48,7 @@ type Handler struct {
 	diskMonitor *notify.DiskMonitor
 	speedTest   *SpeedTest
 	passkeys    *Passkeys
+	diagnostics *Diagnostics
 }
 
 func (h *Handler) SetDiskMonitor(m *notify.DiskMonitor) { h.diskMonitor = m }
@@ -79,6 +80,7 @@ func NewHandler(store *storage.RuleStore, adminStore *storage.AdminStore, stats 
 	templates["login"] = template.Must(template.ParseFiles("internal/panel/static/login.html"))
 
 	return &Handler{
+		diagnostics: NewDiagnostics(),
 		store:       store,
 		adminStore:  adminStore,
 		auth:        newAuthState(),
@@ -948,7 +950,7 @@ func (h *Handler) SaveSettingsConfig(w http.ResponseWriter, r *http.Request) {
 // Login serves and handles login form.
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	passwordAllowed := localPasswordLogin(r)
+	passwordAllowed := localPasswordLogin(r) || h.adminStore != nil && h.adminStore.PublicPasswordLogin() && h.passkeys.available(r) && secureRequest(r)
 	if r.Method == http.MethodGet {
 		if h.isAuthenticated(r) {
 			http.Redirect(w, r, "/", http.StatusFound)
@@ -1030,7 +1032,7 @@ func (h *Handler) AccountData(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "admin storage is disabled", http.StatusServiceUnavailable)
 			return
 		}
-		writeJSON(w, map[string]interface{}{"username": h.adminStore.Username()})
+		writeJSON(w, map[string]interface{}{"username": h.adminStore.Username(), "publicPasswordLogin": h.adminStore.PublicPasswordLogin(), "passkeyCount": len(h.adminStore.Passkeys())})
 	}).ServeHTTP(w, r)
 }
 

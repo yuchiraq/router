@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Диагностика · Router by Qoncept</title>
+    <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/design.css">
+    <link rel="stylesheet" href="/static/diagnostics.css?v=1">
+    <script src="/static/panel.js" defer></script>
+    <script src="/static/design.js" defer></script>
+    <script src="/static/diagnostics.js?v=1" defer></script>
+</head>
+<body>
+<nav class="nav"><div class="nav-container"><a href="/account" class="nav-logo">Router by Qoncept</a><div class="nav-links"><a href="/">Маршруты</a><a href="/stats">Обзор</a><a href="/diagnostics" class="active">Диагностика</a><a href="/account">Аккаунт</a></div></div></nav>
+<main class="container diagnostics-page">
+    <header class="header"><div><p class="eyebrow">Безопасность</p><h1>Диагностика</h1></div></header>
+    <form id="diagnostics-form" class="diagnostics-form">
+        <div class="diagnostics-target"><label class="field" for="diagnostics-target">Домен, сайт или публичный IP</label><div class="diagnostics-target-row"><input id="diagnostics-target" class="form-control" type="text" placeholder="example.by или 93.85.231.126" required maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="off"><button id="diagnostics-start" type="submit" class="btn" disabled><span class="icon" style="--icon:url(/static/icons/play.svg)" aria-hidden="true"></span>Проверить</button></div></div>
+        <fieldset class="diagnostics-options"><legend>Проверки</legend><label><input id="diagnostics-web" type="checkbox" checked> DNS, HTTPS и HTTP-заголовки</label><label><input id="diagnostics-ports" type="checkbox" checked> TCP-порты</label></fieldset>
+        <details class="diagnostics-port-options"><summary>Список портов</summary><label class="field" for="diagnostics-port-list">До 32 портов через запятую</label><input class="form-control" id="diagnostics-port-list" type="text" maxlength="256" spellcheck="false" value="21,22,25,53,80,110,143,443,445,465,587,993,995,1433,2375,3000,3306,3389,5432,5900,6379,8080,8443,9200,27017"></details>
+        <label class="diagnostics-permission"><input id="diagnostics-authorized" type="checkbox" required> Я владею этим адресом или получил разрешение на проверку</label>
+        <p id="diagnostics-status" class="status-line" role="status">Загрузка…</p>
+    </form>
+    <section class="diagnostics-results" aria-labelledby="diagnostics-results-title">
+        <div class="diagnostics-section-heading"><h2 id="diagnostics-results-title">Результаты</h2><button class="btn btn-secondary" id="diagnostics-download" type="button" hidden><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Скачать JSON</button></div>
+        <p class="diagnostics-empty" id="diagnostics-empty">Проверок пока нет</p>
+        <div class="diagnostics-report" id="diagnostics-report" hidden>
+            <div class="diagnostics-report-heading"><div><h3 id="diagnostics-report-title"></h3><p id="diagnostics-report-meta"></p></div><button class="btn btn-secondary" id="diagnostics-cancel" type="button" hidden>Отменить</button></div>
+            <div id="diagnostics-running" class="diagnostics-running" hidden><span class="diagnostics-progress" aria-hidden="true"></span><span>Проверяем DNS, соединения и настройки…</span></div>
+            <p id="diagnostics-error" role="status" hidden></p>
+            <dl class="diagnostics-addresses" id="diagnostics-addresses"></dl>
+            <div id="diagnostics-web-results"></div>
+            <div id="diagnostics-port-results" hidden>
+                <div class="diagnostics-section-heading"><h3>TCP-порты</h3><label class="diagnostics-filter"><input type="checkbox" id="diagnostics-only-open" checked> Только открытые</label></div>
+                <p id="diagnostics-port-summary"></p>
+                <div class="diagnostics-table-scroll"><table class="diagnostics-table"><thead><tr><th scope="col">IP</th><th scope="col">Порт</th><th scope="col">Обычно используется для</th><th scope="col">Состояние</th><th scope="col">Отклик</th></tr></thead><tbody id="diagnostics-port-rows"></tbody></table></div>
+            </div>
+        </div>
+    </section>
+    <section class="diagnostics-history" aria-labelledby="diagnostics-history-title"><h2 id="diagnostics-history-title">Последние проверки</h2><ul id="diagnostics-history"></ul></section>
+    <p class="diagnostics-scope">Базовая проверка, не аудит приложения. Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 проверок хранятся до перезапуска.</p>
+</main>
+</body>
+</html>

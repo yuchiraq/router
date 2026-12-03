@@ -51,7 +51,7 @@
         const author = document.createElement('small'); author.textContent = 'by Qoncept';
         brand.append(product,author); logo.replaceChildren(icon('qoncept'),brand); logo.href = '/';
         const links = nav.querySelector('.nav-links'); links.replaceChildren();
-        const entries = [['/','Маршруты','route'],['/stats','Обзор','layout-dashboard'],['/backups','Копии','archive'],['/notifications','Уведомления','bell'],['/settings','GPT','settings-2'],['/account','Аккаунт','user-round']];
+        const entries = [['/','Маршруты','route'],['/stats','Обзор','layout-dashboard'],['/diagnostics','Диагностика','shield-check'],['/backups','Копии','archive'],['/notifications','Уведомления','bell'],['/settings','GPT','settings-2'],['/account','Аккаунт','user-round']];
         function navLink([href,name,symbol]) {
             const a = document.createElement('a'); a.href = href;
             const label = document.createElement('span'); label.className = 'nav-label'; label.textContent = name;
@@ -59,15 +59,16 @@
             if (location.pathname === href) { a.className = 'active'; a.setAttribute('aria-current','page'); }
             return a;
         }
-        entries.forEach(entry => { const a = navLink(entry); if (['/backups','/settings','/account'].includes(entry[0])) a.classList.add('nav-secondary'); links.append(a); });
+        const secondary = ['/backups','/settings','/account','/diagnostics'];
+        entries.forEach(entry => { const a = navLink(entry); if (secondary.includes(entry[0])) a.classList.add('nav-secondary'); links.append(a); });
         nav.parentElement.setAttribute('aria-label','Основная навигация');
         const moreDialog = makeDialog('more-navigation','Другие разделы');
         const moreLinks = document.createElement('nav'); moreLinks.className = 'more-links'; moreLinks.setAttribute('aria-label','Другие разделы');
-        entries.filter(e => ['/backups','/settings','/account'].includes(e[0])).forEach(entry => moreLinks.append(navLink(entry)));
+        entries.filter(e => secondary.includes(e[0])).forEach(entry => moreLinks.append(navLink(entry)));
         moreDialog.append(moreLinks);
         const more = document.createElement('button'); more.type = 'button'; more.className = 'nav-more'; more.setAttribute('aria-haspopup','dialog'); more.setAttribute('aria-controls','more-navigation');
         more.append(icon('ellipsis'),document.createTextNode('Ещё'));
-        if (['/backups','/settings','/account'].includes(location.pathname)) more.classList.add('active');
+        if (secondary.includes(location.pathname)) more.classList.add('active');
         more.onclick = () => moreDialog.showModal(); links.append(more);
         const measureNavigation = () => root.style.setProperty('--bottom-nav-height',`${links.getBoundingClientRect().height}px`);
         new ResizeObserver(measureNavigation).observe(links);

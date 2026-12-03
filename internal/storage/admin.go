@@ -11,9 +11,10 @@ import (
 )
 
 type AdminConfig struct {
-	Username     string         `json:"username"`
-	PasswordHash string         `json:"passwordHash"`
-	Passkeys     []AdminPasskey `json:"passkeys,omitempty"`
+	Username            string         `json:"username"`
+	PasswordHash        string         `json:"passwordHash"`
+	Passkeys            []AdminPasskey `json:"passkeys,omitempty"`
+	PublicPasswordLogin bool           `json:"publicPasswordLogin,omitempty"`
 }
 
 type AdminStore struct {
@@ -117,10 +118,28 @@ func (s *AdminStore) Update(username, password string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cfg := AdminConfig{Username: username, PasswordHash: string(hash)}
+	cfg := AdminConfig{Username: username, PasswordHash: string(hash), PublicPasswordLogin: s.cfg.PublicPasswordLogin}
 	if s.saveConfig(cfg) != nil {
 		return false
 	}
 	s.cfg = cfg
 	return true
+}
+
+func (s *AdminStore) PublicPasswordLogin() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.PublicPasswordLogin
+}
+
+func (s *AdminStore) SetPublicPasswordLogin(enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg := s.cfg
+	cfg.PublicPasswordLogin = enabled
+	if err := s.saveConfig(cfg); err != nil {
+		return err
+	}
+	s.cfg = cfg
+	return nil
 }

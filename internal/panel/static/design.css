@@ -95,6 +95,8 @@ body { background:var(--bg-color); font-size:.9375rem; }
 .passkey-enroll {display:grid;gap:12px;max-width:360px;margin-top:12px}
 .passkey-enroll .btn {gap:8px}
 .passkey-reset-note {color:var(--text-secondary)}
+.password-access-switch {display:flex;align-items:center;justify-content:space-between;gap:16px;font-weight:550}
+.password-access-switch input {width:20px;height:20px;flex:none;accent-color:var(--brand)}
 .auth-footer {margin-top:24px!important;padding-top:20px;border-top:1px solid var(--border-color);font-size:.75rem!important}
 .interactive-grid {position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background-image:linear-gradient(var(--border-color) 1px,transparent 1px),linear-gradient(90deg,var(--border-color) 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(90deg,#0008,transparent 32%,transparent 68%,#0008)}
 .grid-light {position:absolute;width:51px;height:51px;background:var(--brand-soft);border:1px solid color-mix(in srgb,var(--brand) 25%,transparent);transition:opacity 1s;opacity:0}
