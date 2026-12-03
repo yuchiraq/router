@@ -4,7 +4,8 @@
         if(!target||!target.offsetHeight){indicator.hidden=true;return;}
         indicator.hidden=false;
         indicator.style.width=target.offsetWidth+'px';indicator.style.height=target.offsetHeight+'px';
-        indicator.style.transform=`translate(${target.offsetLeft}px,${target.offsetTop}px)`;
+        const origin=container.getBoundingClientRect(),rect=target.getBoundingClientRect();
+        indicator.style.transform=`translate(${rect.left-origin.left+container.scrollLeft-container.clientLeft}px,${rect.top-origin.top+container.scrollTop-container.clientTop}px)`;
     }
     const nav=document.querySelector('.nav-links');
     if(nav){

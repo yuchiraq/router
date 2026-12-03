@@ -56,10 +56,18 @@
             const a = document.createElement('a'); a.href = href;
             const label = document.createElement('span'); label.className = 'nav-label'; label.textContent = name;
             a.append(icon(symbol),label);
-            if (location.pathname === href) { a.className = 'active'; a.setAttribute('aria-current','page'); }
+            if (href === '/diagnostics') {
+                const mobileLabel = document.createElement('span'); mobileLabel.className = 'nav-mobile-label'; mobileLabel.textContent = 'Проверки';
+                a.classList.add('nav-diagnostics'); a.setAttribute('aria-label','Диагностика безопасности'); a.append(mobileLabel);
+            }
+            if (href === '/notifications') {
+                const mobileLabel = document.createElement('span'); mobileLabel.className = 'nav-mobile-label'; mobileLabel.textContent = 'Уведомл.';
+                a.classList.add('nav-notifications'); a.setAttribute('aria-label',name); a.append(mobileLabel);
+            }
+            if (location.pathname === href) { a.classList.add('active'); a.setAttribute('aria-current','page'); }
             return a;
         }
-        const secondary = ['/backups','/settings','/account','/diagnostics'];
+        const secondary = ['/backups','/settings','/account'];
         entries.forEach(entry => { const a = navLink(entry); if (secondary.includes(entry[0])) a.classList.add('nav-secondary'); links.append(a); });
         nav.parentElement.setAttribute('aria-label','Основная навигация');
         const moreDialog = makeDialog('more-navigation','Другие разделы');
