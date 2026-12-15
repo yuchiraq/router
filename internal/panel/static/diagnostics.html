@@ -3,19 +3,158 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Диагностика · Router by Qoncept</title>
+    <title>Карта инфраструктуры · Router by Qoncept</title>
     <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/design.css?v=5">
-    <link rel="stylesheet" href="/static/diagnostics.css?v=1">
+    <link rel="stylesheet" href="/static/diagnostics.css?v=2">
     <script src="/static/panel.js?v=5" defer></script>
     <script src="/static/design.js?v=5" defer></script>
-    <script src="/static/diagnostics.js?v=1" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-map.css?v=2">
+    <script src="/static/diagnostics-zone.js?v=1" defer></script>
+    <script src="/static/diagnostics-import.js?v=1" defer></script>
+    <script src="/static/diagnostics-model.js?v=2" defer></script>
+    <script src="/static/diagnostics-map.js?v=2" defer></script>
+    <script src="/static/diagnostics.js?v=2" defer></script>
 </head>
 <body>
 <nav class="nav"><div class="nav-container"><a href="/account" class="nav-logo">Router by Qoncept</a><div class="nav-links"><a href="/">Маршруты</a><a href="/stats">Обзор</a><a href="/diagnostics" class="active">Диагностика</a><a href="/account">Аккаунт</a></div></div></nav>
 <main class="container diagnostics-page">
-    <header class="header"><div><p class="eyebrow">Безопасность</p><h1>Диагностика</h1></div></header>
+    <header class="header">
+        <div><p class="eyebrow">Диагностика безопасности</p><h1>Карта инфраструктуры</h1></div>
+        <div class="audit-actions">
+            <button type="button" class="btn btn-secondary" id="audit-export" disabled><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Снимок JSON</button>
+            <button type="button" class="btn" id="audit-refresh"><span class="icon" style="--icon:url(/static/icons/rotate-ccw.svg)" aria-hidden="true"></span>Обновить</button>
+        </div>
+    </header>
+    <div class="audit-bar">
+        <div class="fluid-tabs" id="audit-modes" role="tablist" aria-label="Раздел диагностики">
+            <button type="button" id="tab-map" role="tab" aria-controls="audit-map" aria-selected="true">Карта</button>
+            <button type="button" id="tab-fixes" role="tab" aria-controls="audit-fixes" aria-selected="false" tabindex="-1">Исправления</button>
+            <button type="button" id="tab-data" role="tab" aria-controls="audit-data" aria-selected="false" tabindex="-1">Данные</button>
+            <button type="button" id="tab-network" role="tab" aria-controls="audit-network" aria-selected="false" tabindex="-1">Сеть</button>
+        </div>
+        <p id="audit-time" class="audit-muted" role="status">Загрузка данных Router…</p>
+    </div>
+    <section class="review-console" id="review-console" aria-label="Автоматическая проверка">
+        <div class="audit-bar">
+            <div class="review-status"><h2>Самопроверка Router</h2>
+                <p id="review-status" class="audit-muted" role="status">Каждые 15 минут и по запросу</p>
+            </div>
+            <div class="audit-actions">
+                <button class="audit-link" type="button" id="review-results" hidden>Результаты</button>
+                <button type="button" class="btn btn-secondary" id="review-run"><span class="icon" style="--icon:url(/static/icons/shield-check.svg)" aria-hidden="true"></span>Проверить сейчас</button>
+            </div>
+        </div>
+        <details id="review-history">
+            <summary>История и состав проверки</summary>
+            <p class="audit-muted">Раз в 15 минут Router сверяет ресурсы панели со сборкой, права файлов, сведения о зависимостях, доступ без сессии, настройки и локальные сертификаты. Для HTML внутренних сервисов используются уже полученные ответы штатного мониторинга. Дополнительных соединений с сайтами нет.</p>
+            <p class="audit-muted" id="review-changes"></p>
+            <div id="review-chart" aria-hidden="true"></div>
+            <div class="diagnostics-table-scroll" id="review-log" hidden>
+                <table class="diagnostics-table">
+                    <thead><tr><th>Время</th><th>Запуск</th><th>Проверок</th><th>Замечаний</th><th>Мало данных</th><th>Ухудшений</th><th>Исправлено</th></tr></thead>
+                    <tbody id="review-rows"></tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+    <div id="archive-bar" class="audit-bar" hidden>
+        <strong id="archive-label"></strong>
+        <button class="btn btn-secondary" type="button" id="archive-close">К текущей карте</button>
+    </div>
+    <p class="audit-alert" id="audit-error" role="alert" hidden></p>
+    <section id="audit-map" role="tabpanel" aria-labelledby="tab-map">
+        <div class="audit-counts" id="audit-counts"></div>
+        <div class="audit-tools">
+            <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
+                <input class="form-control" id="map-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="512" placeholder="IP, домен или сервис" aria-label="Поиск по IP, домену или сервису">
+            </label>
+            <select id="map-filter" class="form-control" aria-label="Отбор доменов">
+                <option value="all">Все домены</option><option value="issues">Есть замечания</option><option value="observed">Был трафик</option>
+                <option value="no-route">Без маршрута</option><option value="no-ip">Без адреса</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="map-reset" hidden>Сбросить</button>
+            <button type="button" class="btn btn-secondary" id="map-format">Списком</button>
+        </div>
+        <div class="map-frame" id="map-frame">
+            <div class="map-viewport" id="map-viewport">
+                <div id="map-graph"></div>
+            </div>
+            <div class="audit-blank" id="map-empty" hidden></div>
+            <div class="audit-pager" id="map-pager"></div>
+        </div>
+        <div class="audit-caption">
+            <p class="audit-muted">Поиск по данным Router и вашим файлам. Адрес приёма соединений может отличаться от DNS из-за NAT или CDN. Общий IP не подтверждает общего владельца.</p>
+            <button type="button" class="audit-link" id="map-import">Добавить DNS-зону</button>
+        </div>
+        <div id="map-detail"></div>
+    </section>
+    <section id="audit-fixes" role="tabpanel" aria-labelledby="tab-fixes" hidden>
+        <div class="audit-section">
+            <h2>План исправлений</h2>
+            <p class="audit-muted">Приоритет учитывает настройки Router, наблюдения прокси и загруженные отчёты. Раскройте строку, чтобы увидеть основание, действия и способ проверки.</p>
+        </div>
+        <div class="audit-tools">
+            <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
+                <input type="search" class="form-control" id="fix-query" placeholder="Домен, пакет, CVE или настройка" aria-label="Поиск по результатам" maxlength="256">
+            </label>
+            <select class="form-control" id="fix-filter" aria-label="Приоритет">
+                <option value="issues">Требуют действий</option><option value="urgent">Критические и высокие</option>
+                <option value="medium">Средние</option><option value="low">Низкие</option><option value="unknown">Мало данных</option>
+                <option value="info">Сведения</option><option value="ok">В порядке</option><option value="all">Все результаты</option>
+            </select>
+            <select class="form-control" id="fix-source" aria-label="Источник результатов">
+                <option value="">Все источники</option><option value="review">Самопроверка</option><option>Router</option><option>Сервис</option><option>HTML</option><option>DNS</option><option>TLS</option><option>Trivy</option><option>npm audit</option>
+            </select>
+        </div>
+        <p id="fix-totals" class="audit-muted" role="status"></p>
+        <div id="fix-results"></div>
+        <div class="audit-pager" id="fix-pager"></div>
+    </section>
+    <section id="audit-data" role="tabpanel" aria-labelledby="tab-data" hidden>
+        <div class="audit-section">
+            <h2>Источники карты</h2>
+            <p class="audit-muted">Открытая карта раз в минуту обновляет маршруты, локальные настройки и историю Router. При наличии обычного трафика за последние сутки видны адреса приёма соединений. Заголовки оцениваются на анонимных ответах HTML со статусом 200 на GET /.</p>
+            <p class="audit-muted">Файлы разбираются только в этой вкладке. После перезагрузки страницы нужно загрузить их снова. Снимок содержит внутренние адреса, храните его в закрытом месте.</p>
+        </div>
+        <div class="audit-data-row">
+            <div><h3>DNS-зона</h3><p class="audit-muted">Выгрузка BIND с A, AAAA и CNAME до 2 МБ. Укажите домен для относительных имён, если в файле нет $ORIGIN. Выберите все нужные файлы сразу. Новая загрузка заменит предыдущую зону.</p></div>
+            <div>
+                <label class="field">Домен зоны<input type="text" class="form-control" id="zone-origin" spellcheck="false" autocapitalize="none" placeholder="example.org" maxlength="253"></label>
+                <div class="audit-actions">
+                    <input type="file" id="zone-file" multiple hidden>
+                    <button class="btn btn-secondary" type="button" data-file="zone-file">Выбрать файлы</button>
+                    <button class="audit-link" type="button" id="zone-clear" hidden>Убрать зону</button>
+                </div>
+                <p class="audit-muted" id="zone-status" role="status"></p>
+            </div>
+        </div>
+        <div class="audit-data-row">
+            <div><h3>Отчёты о пакетах</h3><p class="audit-muted">JSON Trivy или npm audit версии 2 до 10 МБ. Укажите домен, к которому относится отчёт. Повторный импорт заменит отчёт этого формата для выбранного объекта.</p></div>
+            <div>
+                <label class="field">Связать с доменом<select class="form-control" id="report-scope"><option value="">Без привязки</option></select></label>
+                <input type="file" accept=".json,application/json" id="report-file" hidden>
+                <div class="audit-actions"><button type="button" class="btn btn-secondary" data-file="report-file">Загрузить отчёт</button></div>
+                <div id="report-files" aria-live="polite"></div>
+            </div>
+        </div>
+        <div class="audit-data-row">
+            <div><h3>Сохранённая карта</h3><p class="audit-muted">Откройте JSON-снимок Router до 32 МБ для просмотра и сравнения. Используйте снимки из доверенного источника. Перед сравнением подключите те же источники, что и при сохранении.</p></div>
+            <div>
+                <input type="file" accept=".json,application/json" id="snapshot-file" hidden>
+                <div class="audit-actions">
+                    <button type="button" class="btn btn-secondary" data-file="snapshot-file">Открыть JSON</button>
+                    <button class="btn btn-secondary" type="button" id="archive-view" hidden>Посмотреть карту</button>
+                    <button class="audit-link" type="button" id="snapshot-clear" hidden>Убрать сравнение</button>
+                </div>
+                <p class="audit-muted" id="snapshot-status" role="status"></p>
+            </div>
+        </div>
+        <div id="audit-changes"></div>
+    </section>
+    <section id="audit-network" role="tabpanel" aria-labelledby="tab-network" hidden>
+        <div class="audit-section"><h2>Ручная проверка сети</h2><p class="audit-muted">При нажатии «Проверить» Router подключится к указанному адресу. Для поиска по имеющимся данным без подключения используйте «Карту».</p></div>
     <form id="diagnostics-form" class="diagnostics-form">
         <div class="diagnostics-target"><label class="field" for="diagnostics-target">Домен, сайт или публичный IP</label><div class="diagnostics-target-row"><input id="diagnostics-target" class="form-control" type="text" placeholder="example.by или 93.85.231.126" required maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="off"><button id="diagnostics-start" type="submit" class="btn" disabled><span class="icon" style="--icon:url(/static/icons/play.svg)" aria-hidden="true"></span>Проверить</button></div></div>
         <fieldset class="diagnostics-options"><legend>Проверки</legend><label><input id="diagnostics-web" type="checkbox" checked> DNS, HTTPS и HTTP-заголовки</label><label><input id="diagnostics-ports" type="checkbox" checked> TCP-порты</label></fieldset>
@@ -41,6 +180,7 @@
     </section>
     <section class="diagnostics-history" aria-labelledby="diagnostics-history-title"><h2 id="diagnostics-history-title">Последние проверки</h2><ul id="diagnostics-history"></ul></section>
     <p class="diagnostics-scope">Базовая проверка, не аудит приложения. Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 проверок хранятся до перезапуска.</p>
+    </section>
 </main>
 </body>
 </html>

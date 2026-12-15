@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	_ "embed"
 	"log"
 	"net/http"
 	"os"
@@ -20,6 +21,9 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 )
+
+//go:embed go.sum
+var dependencySums string
 
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "--collect-disks" {
@@ -135,6 +139,9 @@ func main() {
 		panelMux.HandleFunc("/stats", panelHandler.Stats)
 		panelMux.HandleFunc("/diagnostics", panelHandler.DiagnosticsPage)
 		panelMux.HandleFunc("/diagnostics/data", panelHandler.DiagnosticsData)
+		panelMux.HandleFunc("/diagnostics/map", panelHandler.DiagnosticsMap)
+		panelMux.HandleFunc("/diagnostics/local", panelHandler.DiagnosticsLocal)
+		panelMux.HandleFunc("/diagnostics/recheck", panelHandler.DiagnosticsRecheck)
 		panelMux.HandleFunc("/diagnostics/run", panelHandler.DiagnosticsRun)
 		panelMux.HandleFunc("/diagnostics/cancel", panelHandler.DiagnosticsCancel)
 		panelMux.HandleFunc("/backups", panelHandler.Backups)
@@ -168,6 +175,7 @@ func main() {
 		panelMux.HandleFunc("/remove", panelHandler.RemoveRule)
 		clog.Infof("Starting admin panel on %s", panelAddr)
 		panelServer := &http.Server{Addr: panelAddr, Handler: panel.SecurityHeaders(panelMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+		panelHandler.StartReviews(context.Background(), panelServer, dependencySums)
 		if err := panelServer.ListenAndServe(); err != nil {
 			clog.Fatalf("Failed to start admin panel: %v", err)
 		}

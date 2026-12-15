@@ -49,6 +49,7 @@ type Handler struct {
 	speedTest   *SpeedTest
 	passkeys    *Passkeys
 	diagnostics *Diagnostics
+	reviews     *reviewMonitor
 }
 
 func (h *Handler) SetDiskMonitor(m *notify.DiskMonitor) { h.diskMonitor = m }

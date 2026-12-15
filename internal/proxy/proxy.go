@@ -140,6 +140,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pr.Out.Header.Del("CF-Connecting-IP")
 		pr.Out.Header.Del("Forwarded")
 	}
+	proxy.ModifyResponse = func(response *http.Response) error {
+		// Use the original request's server-side socket address, never forwarding headers.
+		rule.Traffic.Observe(r, response, time.Now().UTC())
+		return nil
+	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if r.Context().Err() != nil {
 			return

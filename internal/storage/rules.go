@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"router/internal/clog"
+	"router/internal/inventory"
 	"sort"
 	"strings"
 	"sync"
@@ -13,13 +14,15 @@ import (
 
 // Rule represents a routing rule with its status and last access time
 type Rule struct {
-	Host             string    `json:"-"` // Host is the map key, not stored in the struct's JSON
-	Target           string    `json:"target"`
-	Maintenance      bool      `json:"maintenance"`
-	LastAccess       time.Time `json:"-"`
-	ServiceDown      bool      `json:"-"`
-	HealthCheckedAt  time.Time `json:"-"`
-	HealthError      string    `json:"-"`
+	Traffic          *inventory.Traffic `json:"-"`
+	ServiceHTML      []inventory.Check  `json:"-"`
+	Host             string             `json:"-"` // Host is the map key, not stored in the struct's JSON
+	Target           string             `json:"target"`
+	Maintenance      bool               `json:"maintenance"`
+	LastAccess       time.Time          `json:"-"`
+	ServiceDown      bool               `json:"-"`
+	HealthCheckedAt  time.Time          `json:"-"`
+	HealthError      string             `json:"-"`
 	healthFailures   int
 	healthSuccesses  int
 	healthRevision   uint64
@@ -59,6 +62,7 @@ func NewRuleStore(storage *Storage) *RuleStore {
 	for _, rule := range rs.rules {
 		rs.healthGeneration++
 		rule.healthGeneration = rs.healthGeneration
+		rule.Traffic = new(inventory.Traffic)
 	}
 	return rs
 }
@@ -70,7 +74,7 @@ func (s *RuleStore) Add(host, target string) error {
 	// The Host field is primarily for template display and is populated by the All() method.
 	previous, existed := s.rules[host]
 	s.healthGeneration++
-	s.rules[host] = &Rule{Target: target, healthGeneration: s.healthGeneration}
+	s.rules[host] = &Rule{Target: target, Traffic: new(inventory.Traffic), healthGeneration: s.healthGeneration}
 	if err := s.storage.Save(s.rules, s.MaintenanceMode); err != nil {
 		if existed {
 			s.rules[host] = previous

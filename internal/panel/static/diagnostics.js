@@ -1,4 +1,5 @@
 (() => {
+    const section = document.getElementById('audit-network');
     const form = document.getElementById('diagnostics-form');
     const start = document.getElementById('diagnostics-start');
     const cancel = document.getElementById('diagnostics-cancel');
@@ -102,10 +103,10 @@
     }
     function schedule() {
         clearTimeout(timer);
-        if (!expired && !document.hidden) timer = setTimeout(refresh,active() ? 2000 : data.retryIn ? 3000 : 15000);
+        if (!expired && !document.hidden && !section.hidden) timer = setTimeout(refresh,active() ? 2000 : data.retryIn ? 3000 : 15000);
     }
     async function refresh() {
-        if (busy || document.hidden) {schedule();return;}
+        if (busy || document.hidden || section.hidden) {schedule();return;}
         busy=true;
         try {data=await request('/diagnostics/data');busy=false;render();}
         catch(error){status.textContent=window.RouterUI.errorMessage(error);start.disabled=true;}
@@ -136,5 +137,8 @@
         const link=element('a');link.href=url;link.download=`router-diagnostics-${job.id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
-    refresh();
+    window.addEventListener('router-audit-mode', () => {
+        if (section.hidden) clearTimeout(timer);
+        else refresh();
+    });
 })();

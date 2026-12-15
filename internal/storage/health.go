@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
+	"router/internal/inventory"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +106,8 @@ func (s *RuleStore) CheckServices(ctx context.Context) {
 }
 
 func probeService(ctx context.Context, rule *Rule) error {
+	// rule is a private snapshot. Publish results only after the revision check.
+	rule.ServiceHTML = nil
 	u, err := ParseTarget(rule.Target)
 	if err != nil {
 		return err
@@ -128,6 +132,18 @@ func probeService(ctx context.Context, rule *Rule) error {
 	if response.StatusCode >= 500 {
 		return fmt.Errorf("Сервис отвечает HTTP %d", response.StatusCode)
 	}
+	// Reuse the normal service check. A direct upstream response may not
+	// have the public proxy's TLS headers, so omit HSTS for this source.
+	if response.StatusCode == http.StatusOK && (u.Path == "" || u.Path == "/") && u.RawQuery == "" {
+		media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+		if err == nil && (media == "text/html" || media == "application/xhtml+xml") {
+			for _, check := range inventory.ReviewHTML(response.Header) {
+				if check.ID != "hsts" {
+					rule.ServiceHTML = append(rule.ServiceHTML, check)
+				}
+			}
+		}
+	}
 	return nil // Login redirects, 401, 403 and 404 still prove the server is alive.
 }
 
@@ -146,6 +162,7 @@ func (s *RuleStore) applyHealth(snapshot *Rule, revision uint64, err error, now 
 		return
 	}
 	current.HealthCheckedAt = now
+	current.ServiceHTML = snapshot.ServiceHTML
 	wasDown := current.ServiceDown
 	if err != nil {
 		current.healthFailures++
@@ -185,6 +202,7 @@ func (s *RuleStore) ReportServiceFailure(host, target string) {
 	current.ServiceDown = true
 	current.healthFailures = 2
 	current.healthSuccesses = 0
+	current.ServiceHTML = nil
 	current.HealthError = "Соединение с сервисом прервано"
 	current.HealthCheckedAt = time.Now()
 	current.healthRevision++

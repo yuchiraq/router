@@ -5,6 +5,7 @@ gpt.json
 backup_config.json
 rules.json
 ip_reputation.json
+diagnostics-history.json
 
 # TLS/cache
 certs/
