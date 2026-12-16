@@ -136,6 +136,40 @@ func TestStoreImportsLegacyAndExpiredBans(t *testing.T) {
 	}
 }
 
+func TestOlderActiveBanSurvivesPruningAndRestart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "history")
+	const ip = "192.0.2.89"
+	start := time.Now().UTC().Add(-3 * retention)
+	for i := range 2 {
+		s := openTestStore(t, dir)
+		s.Ban(storage.BanEvent{IP: ip, Kind: "manual", At: start, Imported: true})
+		snapshot := readSnapshot(t, s, time.Now())
+		if len(snapshot.Events) != 0 {
+			t.Fatal("Old start fell inside selected date window")
+		}
+		if err := s.save(nil); err != nil {
+			t.Fatal(err)
+		}
+		var count int
+		if err := s.db.QueryRow("SELECT count(*) FROM events JOIN active_bans USING(ip) WHERE at_ns=started_ns AND at_ns=?", start.UnixNano()).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("active ban missing: count=%d, error=%v", count, err)
+		}
+		if i == 1 {
+			s.Ban(storage.BanEvent{IP: ip, Kind: "unban", At: time.Now().UTC()})
+			snapshot = readSnapshot(t, s, time.Now())
+			if len(snapshot.Events) != 1 || snapshot.Events[0].Kind != "unban" {
+				t.Fatal("missing release")
+			}
+			if err := s.db.QueryRow("SELECT count(*) FROM events WHERE kind='manual'").Scan(&count); err != nil || count != 0 {
+				t.Fatal("retained an old, released ban", count, err)
+			}
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestStoreCanonicalAddressesAndDNS(t *testing.T) {
 	s := openTestStore(t, filepath.Join(t.TempDir(), "history"))
 	now := time.Now().UTC()

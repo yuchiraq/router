@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"golang.org/x/net/idna"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 	"router/internal/inventory"
 	"router/internal/storage"
 
+	"golang.org/x/net/idna"
 	_ "modernc.org/sqlite"
 )
 
@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_time ON events(at_ns DESC,id DESC);
 CREATE INDEX IF NOT EXISTS events_domain ON events(domain,at_ns DESC) WHERE domain != '';
+-- These pins only affect history retention. The live reputation store
+-- replays all current blocks after Open, including those added while offline.
+CREATE TABLE IF NOT EXISTS active_bans (ip TEXT PRIMARY KEY, started_ns INTEGER NOT NULL);
+DELETE FROM active_bans;
 PRAGMA user_version=1;`
 
 func Open(dir string, geo *inventory.IPDB) (*Store, error) {
@@ -276,7 +280,12 @@ func (s *Store) write(batch []Event, inserted *int) error {
 		}
 		defer stmt.Close()
 		for _, e := range batch {
-			if !normalize(&e) || !e.At.IsZero() && nanos(e.At) < cutoff {
+			if !normalize(&e) {
+				continue
+			}
+			opening := e.Kind == "manual" || e.Kind == "auto"
+			closing := e.Kind == "expired" || e.Kind == "unban"
+			if !opening && !closing && !e.At.IsZero() && nanos(e.At) < cutoff {
 				continue
 			}
 			ip, err := netip.ParseAddr(e.IP)
@@ -284,6 +293,15 @@ func (s *Store) write(batch []Event, inserted *int) error {
 				continue
 			}
 			e.IP = ip.Unmap().String()
+			switch {
+			case opening:
+				_, err = tx.Exec("INSERT OR REPLACE INTO active_bans(ip,started_ns) VALUES (?,?)", e.IP, nanos(e.At))
+			case closing:
+				_, err = tx.Exec("DELETE FROM active_bans WHERE ip=?", e.IP)
+			}
+			if err != nil {
+				return err
+			}
 			g := s.geo.Lookup(e.IP)
 			res, err := stmt.Exec(nanos(e.At), now.UnixNano(), e.IP, e.Domain, e.Kind, nanos(e.Until), e.Hits, e.Reason, e.Imported, g.Country, g.CountryCode, g.Org, g.ASN, g.Kind)
 			if err != nil {
@@ -298,13 +316,17 @@ func (s *Store) write(batch []Event, inserted *int) error {
 			}
 		}
 	}
-	if _, err = tx.Exec("DELETE FROM events WHERE at_ns>0 AND at_ns<?", cutoff); err != nil {
+	// The age and row limits apply to historical records. An active ban
+	// remains on disk even when its original start predates the visible window.
+	const unpinned = ` AND (kind NOT IN ('manual','auto') OR NOT EXISTS (
+   SELECT 1 FROM active_bans WHERE ip=events.ip AND started_ns=events.at_ns))`
+	if _, err = tx.Exec("DELETE FROM events WHERE at_ns>0 AND at_ns<?"+unpinned, cutoff); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("DELETE FROM events WHERE at_ns=0 AND recorded_ns<?", cutoff); err != nil {
+	if _, err = tx.Exec("DELETE FROM events WHERE at_ns=0 AND recorded_ns<?"+unpinned, cutoff); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY at_ns DESC,id DESC LIMIT -1 OFFSET ?)", Limit); err != nil {
+	if _, err = tx.Exec("DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY at_ns DESC,id DESC LIMIT -1 OFFSET ?)"+unpinned, Limit); err != nil {
 		return err
 	}
 	return tx.Commit()
