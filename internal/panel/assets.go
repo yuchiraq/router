@@ -9,13 +9,17 @@ import (
 	"time"
 
 	"router/internal/inventory"
+	"router/internal/reputation"
 	"router/internal/storage"
 )
 
 type addressDetails struct {
 	inventory.IPInfo
 	Match *storage.IPMatch `json:"match,omitempty"`
+	Lists []reputation.Hit `json:"lists,omitempty"`
 }
+
+func (h *Handler) SetLists(lists *reputation.Lists) { h.lists = lists }
 
 func (h *Handler) SetIPDatabase(db *inventory.IPDB) {
 	h.ipDB = db
@@ -36,6 +40,9 @@ func (h *Handler) addressBook(addresses []string) map[string]addressDetails {
 			continue
 		}
 		entry := addressDetails{IPInfo: h.ipDB.Lookup(key)}
+		if h.lists != nil && entry.Kind == "public" {
+			entry.Lists = h.lists.Lookup(key)
+		}
 		if match, ok := matches[key]; ok {
 			entry.Match = &match
 		}

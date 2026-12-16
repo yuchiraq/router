@@ -14,6 +14,7 @@ import (
 	"router/internal/diagnostics"
 	"router/internal/history"
 	"router/internal/inventory"
+	"router/internal/reputation"
 )
 
 type historyReport struct {
@@ -113,6 +114,11 @@ func (h *Handler) DiagnosticsHistory(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		days := historyDays(r)
+		if days == 0 {
+			http.Error(w, "Некорректный период", 400)
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
 		now := time.Now().UTC()
@@ -139,9 +145,38 @@ func (h *Handler) DiagnosticsHistory(w http.ResponseWriter, r *http.Request) {
 		if unavailable {
 			snapshot = history.Snapshot{Events: []history.Event{}, Networks: map[string]inventory.IPInfo{}}
 		}
+		traffic := map[string]*history.Traffic{}
+		var dropped uint64
+		trafficUnavailable := unavailable
+		if !unavailable {
+			var err error
+			traffic, dropped, err = h.history.Traffic(ctx, now.Add(-time.Duration(days)*24*time.Hour))
+			if err != nil {
+				trafficUnavailable = true
+				traffic = map[string]*history.Traffic{}
+			}
+		}
+		for ip := range traffic {
+			if _, known := snapshot.Networks[ip]; !known {
+				snapshot.Networks[ip] = h.ipDB.Lookup(ip)
+			}
+		}
 		for ip := range current {
 			if _, known := snapshot.Networks[ip]; !known {
 				snapshot.Networks[ip] = h.ipDB.Lookup(ip)
+			}
+		}
+		var sources []reputation.Source
+		listings := make(map[string][]reputation.Hit)
+		if h.lists != nil {
+			sources = h.lists.Status()
+			for ip, net := range snapshot.Networks {
+				if net.Kind != "public" {
+					continue
+				}
+				if found := h.lists.Lookup(ip); len(found) > 0 {
+					listings[ip] = found
+				}
 			}
 		}
 		roots := map[string]string{}
@@ -157,6 +192,8 @@ func (h *Handler) DiagnosticsHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"now": now, "current": current, "events": snapshot.Events,
 			"networks": snapshot.Networks, "roots": roots, "missed": snapshot.Missed, "unavailable": unavailable,
+			"sources": sources, "listings": listings,
+			"traffic": traffic, "trafficDays": days, "trafficUnavailable": trafficUnavailable, "dropped": dropped,
 			"days": history.Days, "limit": history.Limit})
 	}).ServeHTTP(w, r)
 }

@@ -18,8 +18,9 @@
     };
     const warning = info => {
         const m = info?.match;
-        if (!m) return '';
-        return [m.hits > 0 ? 'Подозрительных запросов от этого IP — '+m.hits : '',
+        const listed=(info?.lists || []).map(hit=>hit.name+(hit.network?' · '+hit.network:'')).join(', ');
+        if (!m) return listed ? 'Списки угроз · '+listed : '';
+        return [listed?'Списки угроз · '+listed:'',m.hits > 0 ? 'Подозрительных запросов от этого IP — '+m.hits : '',
             m.hits > 0 && m.lastSeen && Number.isFinite(Date.parse(m.lastSeen)) ? 'Последний '+stamp(m.lastSeen) : '',
             m.banned ? (m.autoBanned ? 'Автоблокировка' : 'Заблокирован вручную') : ''].filter(Boolean).join(' · ');
     };

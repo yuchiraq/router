@@ -277,9 +277,24 @@ func (s *IPReputationStore) StartMaintenance(ctx context.Context) {
 }
 
 func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) {
+	decision := s.MarkSuspiciousWithDecision(ip, reason)
+	return decision.Triggered, decision.Until
+}
+
+// BanDecision links one request to the transition it caused. A request
+// racing with an earlier ban only sees Until, never that ban's trigger.
+type BanDecision struct {
+	Triggered             bool
+	At, Until             time.Time
+	WindowHits, WindowSec int
+}
+
+// MarkSuspiciousWithDecision snapshots the window while holding the same
+// lock that applies the ban and emits BanEvent. No second lookup is needed.
+func (s *IPReputationStore) MarkSuspiciousWithDecision(ip, reason string) BanDecision {
 	ip = reputationIP(ip)
 	if ip == "" {
-		return false, time.Time{}
+		return BanDecision{}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -289,7 +304,7 @@ func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) 
 		if len(s.entries) >= reputationLimit {
 			s.pruneLocked(now)
 			if len(s.entries) >= reputationLimit && !s.evictObservationLocked() {
-				return false, time.Time{}
+				return BanDecision{}
 			}
 		}
 		entry = &SuspiciousIP{IP: ip, FirstSeen: now}
@@ -297,7 +312,7 @@ func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) 
 	}
 	s.expireBanLocked(entry, now)
 	if entry.Banned {
-		return false, entry.BanUntil
+		return BanDecision{Until: entry.BanUntil}
 	}
 	if entry.Count < 1000000000 {
 		entry.Count++
@@ -321,9 +336,10 @@ func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) 
 		entry.BanUntil = now.Add(autoBanDuration)
 		s.saveLocked()
 		s.reportBanLocked(entry, false)
-		return true, entry.BanUntil
+		return BanDecision{Triggered: true, At: entry.BannedAt.UTC(), Until: entry.BanUntil,
+			WindowHits: entry.WindowCount, WindowSec: int(s.autoBanWindow / time.Second)}
 	}
-	return false, time.Time{}
+	return BanDecision{}
 }
 
 func (s *IPReputationStore) Ban(ip string) bool {

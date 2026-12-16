@@ -15,6 +15,7 @@ import (
 	"router/internal/diagnostics"
 	"router/internal/history"
 	"router/internal/inventory"
+	"router/internal/reputation"
 	"router/internal/storage"
 )
 
@@ -65,14 +66,20 @@ func (c historyClient) request(t *testing.T, method, body string, status int, he
 }
 
 type historyResult struct {
-	Now         time.Time
-	Current     map[string]currentIP
-	Networks    map[string]inventory.IPInfo
-	Events      []history.Event
-	Roots       map[string]string
-	Unavailable bool
-	Days, Limit int
-	Missed      uint64
+	Now                time.Time
+	Current            map[string]currentIP
+	Networks           map[string]inventory.IPInfo
+	Events             []history.Event
+	Roots              map[string]string
+	Unavailable        bool
+	Days, Limit        int
+	Traffic            map[string]*history.Traffic
+	TrafficDays        int
+	TrafficUnavailable bool
+	Sources            []reputation.Source
+	Listings           map[string][]reputation.Hit
+	Dropped            uint64
+	Missed             uint64
 }
 
 func (c historyClient) read(t *testing.T) historyResult {

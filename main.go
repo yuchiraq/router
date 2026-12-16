@@ -20,6 +20,7 @@ import (
 	"router/internal/notify"
 	"router/internal/panel"
 	"router/internal/proxy"
+	"router/internal/reputation"
 	"router/internal/stats"
 	"router/internal/storage"
 
@@ -46,6 +47,7 @@ func main() {
 	}
 	defer ipDB.Close()
 	stats.SetIPDatabase(ipDB)
+	var lists *reputation.Lists
 
 	// Initialize stats
 	stats := stats.New()
@@ -65,6 +67,10 @@ func main() {
 		clog.Errorf("IP history unavailable, reputation protection remains enabled: %v", err)
 	} else {
 		onBan = journal.Ban
+		lists = reputation.New("history/lists")
+		if os.Getenv("ROUTER_BLOCKLISTS") != "0" && os.Getenv("ROUTER_PANEL_ONLY") != "1" {
+			go lists.Run(context.Background())
+		}
 	}
 	ipReputation := storage.NewIPReputationStoreWithSink("ip_reputation.json", onBan)
 	if err := ipReputation.LastError(); err != "" {
@@ -149,6 +155,7 @@ func main() {
 		panelHandler.SetDiskMonitor(diskMonitor)
 		panelHandler.SetIPDatabase(ipDB)
 		panelHandler.SetHistory(journal)
+		panelHandler.SetLists(lists)
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 		panelHandler.SetPasskeys(passkeys)
 
@@ -174,6 +181,7 @@ func main() {
 		panelMux.HandleFunc("/diagnostics/data", panelHandler.DiagnosticsData)
 		panelMux.HandleFunc("/diagnostics/map", panelHandler.DiagnosticsMap)
 		panelMux.HandleFunc("/diagnostics/history", panelHandler.DiagnosticsHistory)
+		panelMux.HandleFunc("/diagnostics/visits", panelHandler.DiagnosticsVisits)
 		panelMux.HandleFunc("/diagnostics/addresses", panelHandler.DiagnosticAddresses)
 		panelMux.HandleFunc("/diagnostics/local", panelHandler.DiagnosticsLocal)
 		panelMux.HandleFunc("/diagnostics/recheck", panelHandler.DiagnosticsRecheck)
@@ -222,6 +230,9 @@ func main() {
 		select {}
 	}
 	proxyHandler := proxy.NewProxy(store, stats, ipReputation, notifier)
+	if journal != nil {
+		proxyHandler.SetVisitSink(journal.RecordVisit)
+	}
 	proxyMux := http.NewServeMux()
 	proxyMux.Handle("/", proxyHandler)
 

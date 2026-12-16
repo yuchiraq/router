@@ -1,0 +1,148 @@
+/* Real button nodes above SVG edges; the same branches form a tree on phones. */
+#geo-visits {
+    --danger:color-mix(in srgb,#ff5e52 62%,var(--ink));
+    --pad:clamp(12px,1.4vw,22px);
+    margin-bottom:18px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:7px;
+    overflow:hidden;
+    overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;
+}
+.visit-targets {display:flex;flex-wrap:wrap;gap:7px;align-items:center;padding:0 var(--pad) 14px;max-height:142px;overflow:auto;scrollbar-width:thin}
+.visit-targets>span {font-size:12px;color:var(--muted);margin-right:6px}
+.visit-target {background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px 10px;overflow-wrap:anywhere;font-size:12px;font-weight:650}
+.visit-target:hover,.visit-target[aria-pressed=true] {border-color:var(--violet);color:var(--violet);background:var(--brand-soft)}
+#geo-visits .danger {color:var(--danger)}
+#geo-visits[aria-busy=true] .visit-body {opacity:.55}
+#geo-visits button:focus-visible {outline:2px solid var(--violet);outline-offset:-2px}
+.visit-header {padding:8px var(--pad);border-bottom:1px solid var(--line)}
+#geo-visits .visit-header h3 {font:550 14px/1.5 var(--display);letter-spacing:-.03em}
+.visit-header .audit-link {white-space:nowrap}
+.visit-body>.audit-alert {padding:12px var(--pad)}
+.visit-empty {padding:14px var(--pad);font-size:13px;color:var(--muted)}
+.visit-tools,.visit-bans {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:12px var(--pad)}
+.visit-tools .form-control {font-size:13px;width:auto;min-width:0;padding:9px 12px;min-height:42px}
+#visit-host {flex:1 1 270px;max-width:460px;text-overflow:ellipsis}
+#visit-filter {flex:0 1 216px}
+.visit-trigger {background:var(--accent);border:0;border-radius:5px;color:#101112;font-weight:800;font-size:12px;padding:10px 16px;min-height:42px}
+.visit-trigger:hover {box-shadow:0 0 24px #c5ff6a24}
+.visit-bans {font-size:12px;padding-block:6px;border-top:1px solid var(--line);color:var(--muted)}
+.visit-bans strong {color:var(--ink)}
+.visit-bans .audit-link {margin-left:auto;font-size:12px}
+.visit-graph {
+    display:grid;
+    grid-template-columns:minmax(0,.84fr) minmax(0,1.1fr) minmax(0,1.28fr) minmax(0,1fr);
+    gap:10px clamp(32px,4.2vw,70px);
+    padding:16px var(--pad) 20px;
+    align-items:center;
+    position:relative;
+    border-block:1px solid var(--line);
+    background:radial-gradient(var(--line) .7px,transparent 1px) 0 0/24px 24px,
+        radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--violet) 6%,transparent),transparent 70%),var(--bg);
+}
+.visit-graph svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.visit-graph path {stroke:var(--map-line);stroke-width:1.35;fill:none;opacity:.72}
+.visit-graph path.linked,.visit-graph path.danger {stroke:var(--violet);stroke-width:2;opacity:1}
+.visit-graph path.danger {stroke:var(--danger)}
+.visit-axis,.visit-labels {font-size:10px;letter-spacing:1px;color:var(--muted);font-weight:750;text-transform:uppercase}
+.visit-branch,.visit-leaf {display:contents}
+.visit-node {
+    display:grid;
+    position:relative;
+    min-width:0;
+    width:100%;
+    padding:10px 12px;
+    gap:3px;
+    align-content:center;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    color:var(--ink);
+    font-size:13px;
+    line-height:1.4;
+    text-align:left;
+}
+.visit-node strong {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.visit-node small {font-size:11.5px;color:var(--muted)}
+.visit-source {grid-column:1;border-color:color-mix(in srgb,var(--violet) 55%,var(--line))}
+.visit-source strong {white-space:normal;overflow-wrap:anywhere}
+.visit-domain {grid-column:2}
+.visit-domain.outside {border-style:dashed}
+.visit-request {grid-column:3}
+.visit-result {grid-column:4}
+.visit-result strong {white-space:normal;overflow-wrap:anywhere}
+.visit-node.linked,.visit-node[aria-pressed=true],button.visit-node:hover {border-color:var(--violet)}
+.visit-node[aria-pressed=true] {color:var(--violet);background:var(--brand-soft)}
+.visit-node.danger {border-color:color-mix(in srgb,var(--danger) 65%,var(--line))}
+.visit-node.danger.linked {border-color:var(--danger)}
+.visit-selection {display:grid;gap:2px;padding:14px var(--pad);font-size:12px;color:var(--muted);border-left:3px solid var(--violet);background:var(--brand-soft)}
+.visit-selection.danger {border-color:var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--panel))}
+.visit-selection strong {color:var(--ink);font:600 13px/1.65 var(--font-mono)}
+.visit-selection span:first-child {color:var(--muted)}
+.visit-log>.audit-bar {padding:10px var(--pad);gap:4px 12px}
+.visit-pager {min-height:36px;font-size:12px;gap:14px}
+.visit-window .visit-pager {padding-inline:var(--pad)}
+.visit-log .visit-pager {padding:0}
+.visit-records {position:relative;max-height:300px;overflow:auto;scrollbar-width:thin}
+.visit-columns {display:grid;grid-template-columns:145px minmax(0,1fr) minmax(0,1.36fr) 54px minmax(0,.85fr);gap:14px;align-items:center;padding:10px var(--pad);text-align:left;border:0;border-top:1px solid var(--line);width:100%;background:none}
+.visit-row {font:inherit;font-size:12px;color:var(--ink);min-height:46px}
+.visit-row > * {min-width:0;overflow-wrap:anywhere}
+.visit-row time,.visit-hostname small {color:var(--muted)}
+.visit-hostname small {display:block;font-size:11px}
+.visit-row code {font:500 12px/1.5 var(--font-mono);white-space:normal;color:inherit;padding:0;background:none}
+.visit-row:hover {background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.visit-row[aria-pressed=true] {background:var(--brand-soft);box-shadow:inset 3px 0 var(--violet)}
+.visit-row[aria-pressed=true] .visit-hostname {color:var(--violet);font-weight:700}
+@media (max-width:1000px){
+    .visit-node {padding:8px;font-size:12px}
+    .visit-graph {column-gap:24px}
+    .visit-columns {gap:10px;grid-template-columns:126px minmax(0,1fr) minmax(0,1.3fr) 45px minmax(0,.95fr)}
+    .visit-row time {font-size:11px}
+}
+@media (max-width:830px){
+    .visit-graph {display:flex;flex-direction:column;align-items:stretch;gap:0;padding:14px var(--pad)}
+    .visit-graph svg,.visit-axis,.visit-labels {display:none}
+    .visit-node {padding:9px 12px}
+    .visit-source,.visit-domain {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 6px}
+    .visit-domain strong {white-space:normal;overflow-wrap:anywhere}
+    .visit-branch,.visit-leaf {position:relative;margin-left:12px;padding:9px 0 0 18px}
+    .visit-branch {display:block}
+    .visit-leaf {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+    .visit-branch:before,.visit-leaf:before,.visit-result:before {content:"";position:absolute;pointer-events:none}
+    .visit-branch:before,.visit-leaf:before {border-left:1.5px solid var(--map-line);inset:0 auto 0 0}
+    .visit-branch:last-child:before,.visit-leaf:last-child:before {height:35px}
+    .visit-branch:after,.visit-leaf:after {content:"";position:absolute;top:34px;left:0;width:18px;border-top:1.5px solid var(--map-line)}
+    .visit-result:before {top:50%;right:100%;width:19px;border-top:1.5px solid var(--map-line)}
+    .visit-request,.visit-result {grid-row:auto!important;grid-column:auto}
+    .visit-request strong {white-space:normal;word-break:break-word}
+    .visit-tools .form-control {font-size:16px}
+    .visit-columns {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px}
+    .visit-row time {font-size:12px}
+    .visit-row code {grid-column:1/-1}
+    .visit-row b:before {content:"HTTP "}
+    .visit-row span {text-align:right}
+    .visit-records {max-height:390px}
+}
+@media (max-width:610px){
+    #visit-host,#visit-filter {flex:1 1 100%;max-width:100%}
+    #geo-visits .visit-header h3 {font-size:12px}
+    .visit-tools,.visit-bans,.visit-header {gap:4px 8px}
+    .visit-bans {padding-block:12px}
+    .visit-bans strong {flex-basis:100%}
+    .visit-bans .audit-link {margin:0}
+    .visit-log .visit-pager {width:100%}
+    .visit-pager,.visit-pager button {font-size:12px}
+    .visit-trigger {flex:1}
+}
+@media (max-width:480px){
+    .visit-leaf {grid-template-columns:minmax(0,1fr);gap:0}
+    .visit-request {border-bottom-right-radius:0;border-bottom-left-radius:0}
+    .visit-result {display:flex;border-top:0;border-top-left-radius:0;border-top-right-radius:0;align-items:center;justify-content:space-between;gap:2px 5px;padding-block:6px;flex-wrap:wrap}
+    .visit-result:before {display:none}
+    .visit-result strong {font-size:11px}
+    .visit-node small {font-size:11px}
+    .visit-branch,.visit-leaf {margin-left:7px;padding-left:12px}
+    .visit-branch:after,.visit-leaf:after {width:12px}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"router/internal/clog"
+	"router/internal/history"
 	"router/internal/notify"
 	"router/internal/stats"
 	"router/internal/storage"
@@ -21,6 +22,7 @@ type Proxy struct {
 	reputation      *storage.IPReputationStore
 	notifier        *notify.TelegramNotifier
 	maintenanceTmpl *template.Template
+	visitSink       func(history.Visit)
 }
 
 // NewProxy creates a new Proxy.
@@ -38,17 +40,32 @@ func NewProxy(store *storage.RuleStore, stats *stats.Stats, reputation *storage.
 // ServeHTTP handles the proxying of requests.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	socketIP := remoteAddrIP(r.RemoteAddr)
-	remoteIP := socketIP
-	if p.reputation != nil && p.reputation.IsBanned(remoteIP) {
-		clog.Warnf("[blocked-ip] %s %s host=%s remote=%s", r.Method, r.URL.Path, r.Host, remoteIP)
+	visit := history.Visit{
+		At: time.Now().UTC(), IP: firstValidIP(socketIP), Domain: history.CanonicalHost(r.Host),
+		Method: history.CleanMethod(r.Method), Path: history.CleanPath(r.URL.Path), Outcome: "served",
+	}
+	if p.visitSink != nil && visit.IP != "" {
+		tracker := &visitWriter{ResponseWriter: w, visit: &visit, sink: p.visitSink}
+		w = tracker
+		defer tracker.send(0) // Cancelled before a final response was available.
+	}
+	if p.reputation != nil && p.reputation.IsBanned(socketIP) {
+		visit.Outcome = "blocked"
+		// GetRule updates LastAccess. A blocked request must never touch a route.
+		visit.Known = p.store != nil && p.store.HostPolicy(r.Context(), r.Host) == nil
+		clog.Warnf("[blocked-ip] %s %s host=%s remote=%s", visit.Method, visit.Path, visit.Domain, visit.IP)
 		if p.notifier != nil {
-			p.notifier.Notify("blocked_ip_hit", "blocked:"+remoteIP+":"+r.URL.Path, notify.BuildProxyAlert(r.Method, r.URL.Path, r.Host, remoteIP, "blocked IP attempted request"))
+			p.notifier.Notify("blocked_ip_hit", "blocked:"+visit.IP+":"+visit.Path, alert(visit, "blocked IP attempted request"))
 		}
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
 	rule, ok := p.store.GetRule(r.Host)
+	visit.Known = ok
+	if !ok {
+		visit.Outcome = "unknown"
+	}
 	panelRoute := ok && p.store.IsPanelTarget(rule.Target)
 	if ok && ServeMaintenanceAsset(w, r) {
 		return
@@ -64,6 +81,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
 		available := panelRoute || !p.store.IsMaintenanceMode() && !rule.Maintenance && !rule.ServiceDown && !rule.HealthCheckedAt.IsZero()
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(map[string]bool{"available": available})
@@ -71,33 +89,29 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.store.IsMaintenanceMode() && !panelRoute {
-		clog.Infof("[maintenance-global] %s %s host=%s", r.Method, r.URL.Path, r.Host)
+		if ok {
+			visit.Outcome = "maintenance"
+		}
+		clog.Infof("[maintenance-global] %s %s host=%s", visit.Method, visit.Path, visit.Domain)
 		p.serveMaintenance(w, r, false)
 		return
 	}
 
 	if !ok {
-		clog.Warnf("[no-rule] %s %s host=%s remote=%s", r.Method, r.URL.Path, r.Host, r.RemoteAddr)
-		if p.reputation != nil {
-			autoBanned, banUntil := p.reputation.MarkSuspicious(remoteIP, "unknown host")
-			if autoBanned && p.notifier != nil {
-				p.notifier.Notify("auto_ban", "auto-ban:"+remoteIP, "🤖 Auto-ban activated\nip: "+remoteIP+"\nreason: too many suspicious requests\nuntil: "+banUntil.Format(time.RFC3339))
-			}
-		}
+		clog.Warnf("[no-rule] %s %s host=%s remote=%s", visit.Method, visit.Path, visit.Domain, r.RemoteAddr)
+		p.markSuspicious(&visit, "unknown host")
 		if p.notifier != nil {
-			p.notifier.NotifyWithBanButton("unknown_host", "unknown-host:"+remoteIP+":"+r.Host, notify.BuildProxyAlert(r.Method, r.URL.Path, r.Host, remoteIP, "unknown host"), remoteIP)
+			p.notifier.NotifyWithBanButton("unknown_host", "unknown-host:"+visit.IP+":"+visit.Domain, alert(visit, "unknown host"), visit.IP)
 		}
 		http.Error(w, "Not Found", http.StatusNotFound)
 		return
 	}
 
 	if p.reputation != nil && suspiciousPath(r.URL.Path) {
-		autoBanned, banUntil := p.reputation.MarkSuspicious(remoteIP, "suspicious path probe")
-		if autoBanned && p.notifier != nil {
-			p.notifier.Notify("auto_ban", "auto-ban:"+remoteIP, "🤖 Auto-ban activated\nip: "+remoteIP+"\nreason: too many suspicious requests\nuntil: "+banUntil.Format(time.RFC3339))
-		}
+		visit.Outcome = "probe"
+		autoBanned := p.markSuspicious(&visit, "suspicious path probe")
 		if p.notifier != nil {
-			p.notifier.NotifyWithBanButton("suspicious_probe", "probe:"+remoteIP+":"+r.URL.Path, notify.BuildProxyAlert(r.Method, r.URL.Path, r.Host, remoteIP, "suspicious path probe"), remoteIP)
+			p.notifier.NotifyWithBanButton("suspicious_probe", "probe:"+visit.IP+":"+visit.Path, alert(visit, "suspicious path probe"), visit.IP)
 		}
 		if autoBanned {
 			http.Error(w, "Forbidden", http.StatusForbidden)
@@ -106,7 +120,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if (rule.Maintenance || rule.ServiceDown) && !panelRoute {
-		clog.Infof("[maintenance-rule] %s %s host=%s", r.Method, r.URL.Path, r.Host)
+		if visit.Outcome != "probe" {
+			visit.Outcome = "maintenance"
+		}
+		clog.Infof("[maintenance-rule] %s %s host=%s", visit.Method, visit.Path, visit.Domain)
 		p.serveMaintenance(w, r, !rule.Maintenance && rule.ServiceDown)
 		return
 	}
@@ -120,7 +137,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	targetURL, err := storage.ParseTarget(rule.Target)
 	if err != nil {
-		clog.Errorf("Error parsing target URL for host %s: %v", r.Host, err)
+		visit.Outcome = "failed"
+		clog.Errorf("Error parsing target URL for host %s", visit.Domain)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -147,14 +165,16 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if r.Context().Err() != nil {
+			visit.Outcome = "cancelled"
 			return
 		}
+		visit.Outcome = "failed"
 		p.store.ReportServiceFailure(rule.Host, rule.Target)
-		clog.Warnf("upstream unavailable host=%s", rule.Host)
+		clog.Warnf("upstream unavailable host=%s", visit.Domain)
 		p.serveMaintenance(w, r, true)
 	}
 
-	clog.Infof("[proxy-forward] %s %s host=%s remote=%s", r.Method, r.URL.Path, r.Host, socketIP)
+	clog.Infof("[proxy-forward] %s %s host=%s remote=%s", visit.Method, visit.Path, visit.Domain, visit.IP)
 
 	proxy.ServeHTTP(w, r)
 }

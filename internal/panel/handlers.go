@@ -15,6 +15,7 @@ import (
 	"router/internal/inventory"
 	"router/internal/logstream"
 	"router/internal/notify"
+	"router/internal/reputation"
 	"router/internal/stats"
 	"router/internal/storage"
 
@@ -36,6 +37,7 @@ var upgrader = websocket.Upgrader{
 // Handler holds all dependencies for the web panel
 type Handler struct {
 	ipDB        *inventory.IPDB
+	lists       *reputation.Lists
 	store       *storage.RuleStore
 	adminStore  *storage.AdminStore
 	auth        *authState

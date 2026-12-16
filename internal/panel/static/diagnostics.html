@@ -14,14 +14,16 @@
     <script src="/static/diagnostics-zone.js?v=2" defer></script>
     <script src="/static/diagnostics-import.js?v=1" defer></script>
     <script src="/static/diagnostics-model.js?v=4" defer></script>
-    <script src="/static/diagnostics-assets.js?v=2" defer></script>
+    <script src="/static/diagnostics-assets.js?v=3" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
     <script src="/static/diagnostics-domains.js?v=1" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-history.css?v=1">
+    <link rel="stylesheet" href="/static/diagnostics-history.css?v=2">
+    <link rel="stylesheet" href="/static/diagnostics-visits.css?v=1">
     <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=1">
-    <script src="/static/diagnostics-map.js?v=5" defer></script>
+    <script src="/static/diagnostics-map.js?v=6" defer></script>
     <script src="/static/diagnostics-world.js?v=1" defer></script>
-    <script src="/static/diagnostics-history.js?v=1" defer></script>
+    <script src="/static/diagnostics-visits.js?v=1" defer></script>
+    <script src="/static/diagnostics-history.js?v=2" defer></script>
     <script src="/static/diagnostics.js?v=3" defer></script>
 </head>
 <body>
@@ -229,9 +231,18 @@
                 <option value="90">За 90 дней</option><option value="30">За 30 дней</option><option value="7">За неделю</option><option value="1">За сутки</option>
             </select>
             <select id="geo-filter" class="form-control" aria-label="Статус адреса">
-                <option value="all">Все адреса</option><option value="banned">Заблокированы сейчас</option><option value="past">Были блокировки</option><option value="flagged">Подозрительные запросы</option><option value="check">Проверки и DNS</option>
+                <option value="all">Все адреса</option><option value="traffic">Входящие запросы</option><option value="listed">В списках угроз</option><option value="trigger">Вызвали автобан</option><option value="banned">Заблокированы сейчас</option><option value="past">Были блокировки</option><option value="flagged">Подозрительные запросы</option><option value="check">Проверки и DNS</option>
             </select>
             <button type="button" class="audit-link" id="geo-reset">Сбросить</button>
+        </div>
+        <div class="geo-intel-bar">
+            <button type="button" class="audit-link" id="geo-traffic-count">Входящие запросы</button>
+            <button type="button" class="audit-link" id="geo-listed-count">В списках угроз</button>
+            <button type="button" class="audit-link" id="geo-sources-toggle" aria-expanded="false" aria-controls="geo-sources">Источники</button>
+        </div>
+        <div id="geo-sources" hidden>
+            <div id="geo-source-rows"></div>
+            <p class="audit-muted">Проверка идёт по локальным копиям <a href="https://www.blocklist.de/en/export.html" target="_blank" rel="noreferrer">Blocklist.de</a> и <a href="https://www.spamhaus.org/blocklists/do-not-route-or-peer/" target="_blank" rel="noreferrer">The Spamhaus Project</a>. Несколько категорий одного источника могут относиться к одному событию. Router не блокирует IP по этим спискам.</p>
         </div>
         <p id="geo-warning" class="audit-alert" role="alert" hidden></p>
         <div class="geo-frame">
@@ -259,9 +270,12 @@
         </details>
         <div class="audit-bar geo-heading">
             <h2 id="geo-list-title">Адреса</h2>
-            <select id="geo-root" class="form-control" aria-label="Корневой домен"></select>
+            <select id="geo-target" class="form-control" aria-label="Запросы к нашему домену"></select>
+            <select id="geo-root" class="form-control" aria-label="Корневой домен из отчётов DNS"></select>
             <select id="geo-name" class="form-control" aria-label="Домен и поддомены" hidden></select>
         </div>
+        <div id="geo-intel" hidden></div>
+        <section id="geo-visits" aria-label="Граф входящих запросов" hidden></section>
         <div class="geo-detail">
             <div class="geo-results">
                 <div id="geo-ips"></div>
@@ -276,7 +290,7 @@
             <button type="button" class="btn btn-secondary" id="geo-import">Выбрать JSON</button>
             <span class="audit-muted" id="geo-import-result" role="status"></span>
         </details>
-        <p class="audit-muted">Хранятся до 50 000 событий за 90 дней. Статус блокировки показан на текущий момент. Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
+        <p class="audit-muted">В истории за 90 дней доступно до 50 000 событий и 300 000 запросов. До 50 000 запросов, вызвавших бан, хранятся отдельно. Знак ~ скрывает переменную часть пути. Для старых записей HTTP-код неизвестен, а домены уже заблокированных IP сверены с маршрутами при переносе. Статус блокировки показан на текущий момент. Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
     </section>
     <section id="audit-network" role="tabpanel" aria-labelledby="tab-network" hidden>
         <div class="audit-section"><h2>Ручная проверка сети</h2><p class="audit-muted">При нажатии «Проверить» Router подключится к указанному адресу. Для поиска по имеющимся данным без подключения используйте «Карту».</p></div>

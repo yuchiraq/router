@@ -46,13 +46,16 @@ type request struct {
 }
 
 type Store struct {
-	db     *sql.DB
-	geo    *inventory.IPDB
-	queue  chan request
-	done   chan struct{}
-	mu     sync.RWMutex
-	closed bool
-	missed atomic.Uint64
+	db         *sql.DB
+	geo        *inventory.IPDB
+	queue      chan request
+	done       chan struct{}
+	mu         sync.RWMutex
+	closed     bool
+	missed     atomic.Uint64
+	visits     chan visitRequest
+	visitsDone chan struct{}
+	dropped    atomic.Uint64
 }
 
 const schema = `
@@ -114,7 +117,7 @@ func Open(dir string, geo *inventory.IPDB) (*Store, error) {
 		if version > 1 {
 			err = errors.New("newer history schema")
 		} else {
-			_, err = db.Exec(schema)
+			_, err = db.Exec(schema + visitSchema)
 		}
 	}
 	if err != nil {
@@ -122,12 +125,17 @@ func Open(dir string, geo *inventory.IPDB) (*Store, error) {
 		return nil, err
 	}
 	// At startup a full list of 10,000 saved bans may immediately expire.
-	s := &Store{db: db, geo: geo, queue: make(chan request, 22000), done: make(chan struct{})}
+	s := &Store{db: db, geo: geo, queue: make(chan request, 22000), done: make(chan struct{}), visits: make(chan visitRequest, 8192), visitsDone: make(chan struct{})}
+	if err = pruneVisits(db, time.Now()); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err = s.save(nil); err != nil {
 		db.Close()
 		return nil, err
 	}
 	go s.run()
+	go s.visitLoop()
 	return s, nil
 }
 
@@ -136,9 +144,11 @@ func (s *Store) Close() error {
 	if !s.closed {
 		s.closed = true
 		close(s.queue)
+		close(s.visits)
 	}
 	s.mu.Unlock()
 	<-s.done
+	<-s.visitsDone
 	return s.db.Close()
 }
 

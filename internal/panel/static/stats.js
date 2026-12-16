@@ -391,7 +391,9 @@
                     if (info.kind === 'invalid') country = 'Неизвестный адрес';
                     var asn = info.asn ? 'AS' + String(info.asn).replace(/^AS/i,'') : '';
                     var parts = [country, asn, info.org].filter(Boolean).map(escapeHTML);
-                    return '<div class="network-label">' + parts.join(' · ') + '</div>';
+                    var listed=(info.lists || []).map(function(hit){return escapeHTML(hit.name+(hit.network ? ' · '+hit.network : ''));});
+                    return '<div class="network-label">' + parts.join(' · ') + '</div>' +
+                        (listed.length ? '<span class="ip-match">Списки угроз · ' + listed.join(', ') + '</span>' : '');
                 }
                 function matchHTML(match) {
                     if (!match) return '';

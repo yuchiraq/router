@@ -16,9 +16,11 @@
         const rows = new Map(), starts = [];
         for (const [ip,g] of Object.entries(data.networks)){
             const state = data.current[ip] || {};
-            const last = Math.max(recent(state.last), recent(state.since));
-            rows.set(ip,{ip, g, code:category(g), state, events:[], names:new Set(), last,
-                visible:!!state.banned || (state.hits>0 && (all || last>=cutoff))});
+            const traffic=data.traffic?.[ip] || {};
+            const hits=data.listings?.[ip] || [];
+            const last = Math.max(recent(state.last), recent(state.since),recent(traffic.last));
+            rows.set(ip,{ip, g, code:category(g), state, traffic, hits, events:[], names:new Set(), last,
+                visible:!!traffic.count || !!state.banned || (state.hits>0 && (all || last>=cutoff))});
         }
         for (const e of data.events) {
             if (!all && recent(e.at)<cutoff) continue;
@@ -32,7 +34,7 @@
         }
         const items = [...rows.values()].filter(r=>r.visible);
         for (const r of items) {
-            r.match=[r.ip,country(r.g),r.g.countryCode,r.g.org,r.g.asn && 'AS'+r.g.asn,...r.names].join(' ').toLowerCase();
+            r.match=[r.ip,country(r.g),r.g.countryCode,r.g.org,r.g.asn && 'AS'+r.g.asn,...r.names,...(r.traffic.targets || []),...r.hits.map(h=>h.name)].join(' ').toLowerCase();
         }
         items.sort((a,b)=>Number(!!b.state.banned)-Number(!!a.state.banned)||b.last-a.last||a.ip.localeCompare(b.ip));
         return {items,starts};
@@ -42,7 +44,10 @@
         if (!row.match.includes(search)) return false;
         switch(filter){
             case 'banned': return !!row.state.banned;
-            case 'flagged': return row.state.hits>0 || row.events.some(e=>e.hits>0);
+            case 'traffic': return row.traffic.count>0;
+            case 'listed': return row.hits.length>0;
+            case 'trigger': return row.traffic.triggers>0;
+            case 'flagged': return row.traffic.suspicious>0 || row.state.hits>0 || row.events.some(e=>e.hits>0);
             case 'past': return row.events.some(ban);
             case 'check': return row.events.some(report);
             default: return true;
@@ -169,9 +174,49 @@
         el.value=values.has(old) ? old : '';
     }
 
+    let reloadGraph=false;
+    const sourceState={ready:'Обновлён',error:'Ошибка обновления',loading:'Загружается',stale:'Устарел'};
+    function sourceList() {
+        const sources=data.sources || [];
+        $('sources-toggle').textContent='Источники · '+sources.filter(s=>s.state==='ready').length+' из '+sources.length;
+        const rows=$('source-rows');
+        rows.replaceChildren();
+        for(const s of sources) {
+            const row=node('div');
+            row.append(node('strong',s.name),node('span',sourceState[s.state] || 'Нет данных'),
+                node('span',s.count ? s.count.toLocaleString('ru-RU')+' записей' : '—'),
+                node('time',recent(s.updated)>0 ? date(s.updated) : 'Нет снимка'));
+            rows.append(row);
+        }
+        if(!sources.length) rows.append(node('p','Источники недоступны.','audit-muted'));
+    }
+    function listing(row) {
+        const panel=$('intel');
+        panel.replaceChildren();
+        panel.hidden=!row;
+        if(!row)return;
+        const sources=data.sources || [];
+        const ready=sources.filter(s=>s.state==='ready').length;
+        panel.append(node('strong',row.ip),node('span',RouterAssets.describe(row.g),'audit-muted'));
+        const labels=node('div',undefined,'geo-badges');
+        if (row.g.kind!=='public') labels.append(node('span','Служебные и локальные IP не сверяются'));
+        else if(row.hits.length) {
+            for(const hit of row.hits) {
+                const source=sources.find(s=>s.id===hit.id);
+                const badge=node('span',hit.name+' · '+(hit.network?'сеть '+hit.network:'точный IP'),'geo-hit');
+                if(recent(source?.updated)>0)badge.title='Список обновлён '+date(source.updated);
+                labels.append(badge);
+            }
+        } else labels.append(node('span',ready ? 'Совпадений в доступных списках нет' : 'Нет актуальных списков'));
+        if(row.g.kind==='public' && ready<sources.length) labels.append(node('span','Доступны не все списки'));
+        panel.append(labels);
+    }
     function detail(row) {
         const box=$('focus');
         box.replaceChildren();
+        listing(row);
+        RouterVisits.show(row?.ip || '',Number($('days').value),reloadGraph,$('target').value);
+        reloadGraph=false;
         if (!row) {box.append(node('p','Выберите адрес из списка.','audit-muted'));return;}
         const s=row.state;
         box.append(node('h3',row.ip),node('p',RouterAssets.describe(row.g),'audit-muted'));
@@ -193,6 +238,9 @@
                 render();
             }));
             box.append(names);
+        }
+        if(row.traffic.count) {
+            box.append(btn('Открыть граф запросов · '+row.traffic.count,()=>$('intel').scrollIntoView({block:'start'})));
         }
         box.append(node('h4','События за период · '+row.events.length));
         if (!row.events.length) box.append(node('p','За этот период событий нет. Текущее состояние взято из журнала Router.','audit-muted'));
@@ -243,14 +291,16 @@
             const button=btn(undefined,()=>{
                 selected=row.ip;
                 results(rows);
-                if (innerWidth<=820) { $('focus').focus({preventScroll:true});$('focus').scrollIntoView({block:'start'}); }
-                else list.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+                list.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+                $('intel').scrollIntoView({block:'start'});
             },'geo-row');
             const left=node('span');
             left.append(node('strong',row.ip),node('small',[country(row.g),row.g.org || (row.g.asn?'AS'+row.g.asn:'')].filter(Boolean).join(' · ')));
-            if(row.names.size) left.append(node('small',[...row.names].slice(0,2).join(' · ')+(row.names.size>2?' +'+(row.names.size-2):''),'geo-domain'));
+            if(row.hits.length) left.append(node('small',row.hits.map(h=>h.name).join(' · '),'geo-hit-text'));
+            if(row.traffic.targets?.length) left.append(node('small','→ '+row.traffic.targets.slice(0,2).join(' · ')+(row.traffic.targets.length>2?' +'+(row.traffic.targets.length-2):''),'geo-domain'));
+            if(row.names.size) left.append(node('small','DNS · '+[...row.names].slice(0,2).join(' · ')+(row.names.size>2?' +'+(row.names.size-2):''),'geo-domain'));
             const right=node('span');
-            const status=row.state.banned?'В бане':row.events.some(ban)?'Был бан':row.state.hits?'Запросов · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
+            const status=row.state.banned?'В бане':row.events.some(ban)?'Был бан':row.traffic.count?'Запросов · '+row.traffic.count:row.state.hits?'Отмечено · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
             right.append(node('b',status,row.state.banned?'geo-blocked':''),node('small',date(row.last)));
             button.append(left,right);
             button.setAttribute('aria-pressed',String(selected===row.ip));
@@ -274,6 +324,10 @@
         if (!list.some(c=>c.code===region)) region='';
         draw(list);
         let rows=region ? items.filter(r=>r.code===region) : items;
+        const targets=new Set(rows.flatMap(r=>r.traffic.targets || []));
+        options($('target'),'Все наши сайты',targets);
+        $('target').hidden=!targets.size;
+        if ($('target').value) rows=rows.filter(r=>r.traffic.targets?.includes($('target').value));
         const roots=new Set(), names=new Set();
         for (const row of rows) {
             for(const name of row.names) {
@@ -281,7 +335,8 @@
                 names.add(name);
             }
         }
-        options($('root'),'Все домены',roots);
+        options($('root'),'Все имена DNS',roots);
+        $('root').hidden=!roots.size;
         const root=$('root').value;
         $('root').disabled=!roots.size;
         const branch=new Set([...names].filter(n=>data.roots[n]===root));
@@ -289,6 +344,8 @@
         $('name').hidden=!root;
         if (root) rows=rows.filter(r=>$('name').value ? r.names.has($('name').value) : [...r.names].some(n=>branch.has(n)));
         $('list-title').textContent='Адреса · '+rows.length;
+        $('traffic-count').textContent='Входящие запросы · '+items.reduce((sum,r)=>sum+(r.traffic.count||0),0).toLocaleString('ru-RU');
+        $('listed-count').textContent='IP в списках угроз · '+items.filter(r=>r.hits.length).length.toLocaleString('ru-RU');
         const metrics=[
             ['Уникальные IP',items.length],
             ['Страны',list.filter(c=>c.code.length===2).length],
@@ -310,7 +367,7 @@
         page=0;
         missingIP='';
         selected='';
-        $('root').value=$('name').value='';
+        $('target').value=$('root').value=$('name').value='';
     }
     function reset() {
         resetList();
@@ -320,20 +377,27 @@
         view(1);
         if (data) model=index(data,90);
     }
-    $('reset').onclick=()=>{reset();render();};
+    $('reset').onclick=()=>{reset();if(data?.trafficDays!==90) load();else render();};
     $('days').onchange=()=>{
-        if (data) model=index(data,Number($('days').value));
-        resetList();
-        render();
+        page=0;
+        load();
     };
     $('search').oninput=$('filter').onchange=()=>{ resetList();render(); };
-    $('root').onchange=$('name').onchange=()=>{page=0;render();};
+    $('target').onchange=$('root').onchange=$('name').onchange=()=>{page=0;render();};
+    $('sources-toggle').onclick=()=>{
+        $('sources').hidden=!$('sources').hidden;
+        $('sources-toggle').setAttribute('aria-expanded',String(!$('sources').hidden));
+    };
+    for(const [id,value] of [['listed-count','listed'],['traffic-count','traffic']]) {
+        $(id).onclick=()=>{ $('filter').value=$('filter').value===value?'all':value;resetList();render(); };
+    }
     function warn(message='') {
         $('warning').textContent=message;
         $('warning').hidden=!message;
     }
     async function request(report) {
-        const res=await fetch('/diagnostics/history',{method:report?'POST':'GET',cache:'no-store',redirect:'error',
+        const suffix=report || $('days').value==='90'?'':'?days='+$('days').value;
+        const res=await fetch('/diagnostics/history'+suffix,{method:report?'POST':'GET',cache:'no-store',redirect:'error',
             headers:{Accept:'application/json','Content-Type':'application/json','X-Router-Request':'1'},
             body:report?JSON.stringify(report):undefined,signal:AbortSignal.timeout(15000)});
         if (res.status===401) throw new Error('Войдите в панель снова.');
@@ -342,25 +406,31 @@
     }
     async function load() {
         if (busy) return;
-        busy=$('refresh').disabled=$('import').disabled=true;
+        busy=$('days').disabled=$('refresh').disabled=$('import').disabled=$('reset').disabled=true;
         $('status').textContent='Загружаем историю…';
         try {
             data=await request();
-            warn(data.unavailable?'База истории недоступна. Показан текущий журнал Router.':
-                data.missed?'История может быть неполной. Пропущено событий за время работы Router — '+data.missed:'');
+            const alerts=[];
+            if(data.unavailable) alerts.push('База истории недоступна. Показан текущий журнал Router.');
+            else if(data.trafficUnavailable) alerts.push('Журнал входящих запросов сейчас недоступен.');
+            if(data.missed) alerts.push('Пропущено событий за время работы Router — '+data.missed+'.');
+            if(data.dropped) alerts.push('Пропущено запросов при записи — '+data.dropped+'.');
+            warn(alerts.join(' '));
+            sourceList();
+            reloadGraph=true;
             model=index(data,Number($('days').value));
             render();
             $('status').textContent='Данные на '+date(data.now);
             if (pendingScroll && !section.hidden) {
                 pendingScroll=false;
-                const target=selected ? $('focus') : $('list-title');
+                const target=selected ? $('intel') : $('list-title');
                 requestAnimationFrame(()=>target.scrollIntoView({block:'start'}));
             }
         } catch(e) {
             warn(RouterUI.errorMessage(e));
             $('status').textContent=data?'Последнее обновление · '+date(data.now):'Нет данных';
         } finally {
-            busy=$('refresh').disabled=false;
+            busy=$('days').disabled=$('refresh').disabled=$('reset').disabled=false;
             $('import').disabled=!!data?.unavailable;
         }
     }
@@ -397,6 +467,7 @@
     }
     window.addEventListener('router-audit-mode',()=>{
         $('actions').hidden=$('status').hidden=section.hidden;
+        if(section.hidden)RouterVisits.show('',90);
         heading.textContent=section.hidden ? initial : 'География и история';
         if (!section.hidden) {
             if (!location.hash.startsWith('#history')) history.replaceState(null,'','#history');

@@ -21,8 +21,8 @@
         if (info) dl.append(node('dt','Сеть'),node('dd',assets.describe(info)));
         if (os) dl.append(node('dt','ОС сервера'),node('dd',os));
         if (note) dl.append(node('dt','Журнал Router'),node('dd',note,'ip-warning'));
-        if (!info?.match && !reported) return;
-        const link=node('a','История адреса','audit-link');
+        if (!info?.match && !reported && !info?.lists?.length) return;
+        const link=node('a','Запросы и история IP','audit-link');
         link.href='#history?ip='+encodeURIComponent(ip);
         const row=node('dd');
         row.append(link);
