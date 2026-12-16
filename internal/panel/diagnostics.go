@@ -28,11 +28,12 @@ type diagnosticJob struct {
 }
 
 type Diagnostics struct {
-	mu     sync.Mutex
-	jobs   []diagnosticJob
-	cancel context.CancelFunc
-	next   time.Time
-	run    func(context.Context, diagnostics.Options) (*diagnostics.Report, error)
+	mu       sync.Mutex
+	jobs     []diagnosticJob
+	cancel   context.CancelFunc
+	next     time.Time
+	run      func(context.Context, diagnostics.Options) (*diagnostics.Report, error)
+	onReport func(*diagnostics.Report)
 }
 
 func NewDiagnostics() *Diagnostics { return &Diagnostics{run: diagnostics.Run} }
@@ -79,6 +80,9 @@ func (d *Diagnostics) start(options diagnostics.Options) error {
 			job.Error = err.Error()
 		default:
 			job.State = "done"
+			if d.onReport != nil && report != nil {
+				d.onReport(report)
+			}
 		}
 		d.cancel = nil
 		d.next = time.Now().Add(15 * time.Second)

@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/netip"
@@ -11,6 +12,7 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 	"router/internal/diagnostics"
+	"router/internal/history"
 	"router/internal/inventory"
 	"router/internal/storage"
 )
@@ -87,9 +89,10 @@ func transportReview(service string) inventory.Check {
 
 // The interactive map never needs raw HTTP headers, redirects, or port results.
 type mapHistory struct {
-	State     string    `json:"state"`
-	StartedAt time.Time `json:"startedAt"`
-	Report    struct {
+	State      string    `json:"state"`
+	StartedAt  time.Time `json:"startedAt,omitzero"`
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
+	Report     struct {
 		Host      string           `json:"host"`
 		Addresses []string         `json:"addresses"`
 		Web       []mapCertificate `json:"web"`
@@ -125,6 +128,43 @@ func (d *Diagnostics) mapHistory() []mapHistory {
 		result = append(result, row)
 	}
 	return result
+}
+
+// Keep live reports first, including their TLS evidence. SQLite can fill in
+// missing names but cannot establish a relationship from an IP-only event.
+func (h *Handler) mapReports(ctx context.Context, now time.Time) []mapHistory {
+	jobs := h.diagnostics.mapHistory()
+	if h.history == nil {
+		return jobs
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	saved, err := h.history.LatestDomains(ctx, now)
+	if err != nil {
+		return jobs
+	}
+	seen := make(map[string]bool)
+	for _, job := range jobs {
+		if name := inventoryHost(job.Report.Host); name != "" && net.ParseIP(name) == nil {
+			seen[name] = true
+		}
+	}
+	for _, snapshot := range saved {
+		if len(seen) >= history.DomainLimit {
+			break
+		}
+		name := inventoryHost(snapshot.Domain)
+		if !strings.Contains(name, ".") || net.ParseIP(name) != nil || seen[name] {
+			continue
+		}
+		row := mapHistory{State: "done", FinishedAt: snapshot.FinishedAt}
+		row.Report.Host = name
+		row.Report.Addresses = snapshot.Addresses
+		row.Report.Web = []mapCertificate{}
+		jobs = append(jobs, row)
+		seen[name] = true
+	}
+	return jobs
 }
 
 func (h *Handler) cachedCertificateNames(now time.Time) []inventory.CertificateName {
@@ -214,7 +254,7 @@ func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 			}
 			routes = append(routes, route)
 		}
-		jobs := h.diagnostics.mapHistory()
+		jobs := h.mapReports(r.Context(), now)
 		var addresses []string
 		for _, route := range routes {
 			addresses = append(addresses, route.Host)

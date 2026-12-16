@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"router/internal/gpt"
+	"router/internal/history"
 	"router/internal/inventory"
 	"router/internal/logstream"
 	"router/internal/notify"
@@ -51,6 +52,7 @@ type Handler struct {
 	speedTest   *SpeedTest
 	passkeys    *Passkeys
 	diagnostics *Diagnostics
+	history     *history.Store
 	reviews     *reviewMonitor
 }
 

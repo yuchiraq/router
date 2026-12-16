@@ -13,11 +13,15 @@
     <link rel="stylesheet" href="/static/diagnostics-map.css?v=4">
     <script src="/static/diagnostics-zone.js?v=2" defer></script>
     <script src="/static/diagnostics-import.js?v=1" defer></script>
-    <script src="/static/diagnostics-model.js?v=3" defer></script>
+    <script src="/static/diagnostics-model.js?v=4" defer></script>
     <script src="/static/diagnostics-assets.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
     <script src="/static/diagnostics-domains.js?v=1" defer></script>
-    <script src="/static/diagnostics-map.js?v=4" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-history.css?v=1">
+    <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=1">
+    <script src="/static/diagnostics-map.js?v=5" defer></script>
+    <script src="/static/diagnostics-world.js?v=1" defer></script>
+    <script src="/static/diagnostics-history.js?v=1" defer></script>
     <script src="/static/diagnostics.js?v=3" defer></script>
 </head>
 <body>
@@ -29,15 +33,20 @@
             <button type="button" class="btn btn-secondary" id="audit-export" disabled><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Снимок JSON</button>
             <button type="button" class="btn" id="audit-refresh"><span class="icon" style="--icon:url(/static/icons/rotate-ccw.svg)" aria-hidden="true"></span>Обновить</button>
         </div>
+        <div id="geo-actions" class="audit-actions" hidden>
+            <button type="button" class="btn" id="geo-refresh"><span class="icon" style="--icon:url(/static/icons/rotate-ccw.svg)" aria-hidden="true"></span>Обновить</button>
+        </div>
     </header>
     <div class="audit-bar">
         <div class="fluid-tabs" id="audit-modes" role="tablist" aria-label="Раздел диагностики">
             <button type="button" id="tab-map" role="tab" aria-controls="audit-map" aria-selected="true">Карта</button>
+            <button type="button" id="tab-history" role="tab" aria-controls="audit-history" aria-selected="false" tabindex="-1">История</button>
             <button type="button" id="tab-fixes" role="tab" aria-controls="audit-fixes" aria-selected="false" tabindex="-1">Исправления</button>
             <button type="button" id="tab-hosts" role="tab" aria-controls="audit-hosts" aria-selected="false" tabindex="-1">Серверы</button>
             <button type="button" id="tab-data" role="tab" aria-controls="audit-data" aria-selected="false" tabindex="-1">Данные</button>
             <button type="button" id="tab-network" role="tab" aria-controls="audit-network" aria-selected="false" tabindex="-1">Сеть</button>
         </div>
+        <p id="geo-status" class="audit-muted" role="status" hidden></p>
         <p id="audit-time" class="audit-muted" role="status">Загрузка данных Router…</p>
     </div>
     <section class="review-console" id="review-console" aria-label="Автоматическая проверка">
@@ -210,6 +219,65 @@
         </div>
         <div id="audit-changes"></div>
     </section>
+    <section id="audit-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <div class="audit-counts" id="geo-counts"></div>
+        <div class="audit-tools">
+            <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
+                <input class="form-control" id="geo-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="253" placeholder="IP, домен, страна или сеть" aria-label="Поиск по IP, домену, стране или сети">
+            </label>
+            <select id="geo-days" class="form-control" aria-label="Период истории">
+                <option value="90">За 90 дней</option><option value="30">За 30 дней</option><option value="7">За неделю</option><option value="1">За сутки</option>
+            </select>
+            <select id="geo-filter" class="form-control" aria-label="Статус адреса">
+                <option value="all">Все адреса</option><option value="banned">Заблокированы сейчас</option><option value="past">Были блокировки</option><option value="flagged">Подозрительные запросы</option><option value="check">Проверки и DNS</option>
+            </select>
+            <button type="button" class="audit-link" id="geo-reset">Сбросить</button>
+        </div>
+        <p id="geo-warning" class="audit-alert" role="alert" hidden></p>
+        <div class="geo-frame">
+            <div class="geo-atlas">
+                <div class="audit-bar">
+                    <h2 id="geo-title">Все страны</h2>
+                    <div class="geo-controls">
+                        <button type="button" id="geo-home">Весь мир</button>
+                        <button type="button" id="geo-minus" aria-label="Уменьшить карту">−</button>
+                        <button type="button" id="geo-plus" aria-label="Увеличить карту">+</button>
+                    </div>
+                </div>
+                <svg id="geo-map" viewBox="0 0 1000 500" role="img" aria-label="Карта стран по числу уникальных IP. Выбрать страну можно в списке."></svg>
+                <div class="geo-legend"><span>Меньше IP</span><i></i><span>Больше IP</span><span class="geo-key">Выбрано</span></div>
+            </div>
+            <div class="geo-ranking">
+                <div class="geo-rank"><strong>Страна</strong><span>IP</span><span>В бане</span></div>
+                <div id="geo-countries" aria-label="Выбор страны"></div>
+            </div>
+        </div>
+        <details id="geo-starts" hidden>
+            <summary></summary>
+            <p class="audit-muted">В журнале Router сохранились только имена и время запуска. Результат и IP неизвестны.</p>
+            <ul></ul>
+        </details>
+        <div class="audit-bar geo-heading">
+            <h2 id="geo-list-title">Адреса</h2>
+            <select id="geo-root" class="form-control" aria-label="Корневой домен"></select>
+            <select id="geo-name" class="form-control" aria-label="Домен и поддомены" hidden></select>
+        </div>
+        <div class="geo-detail">
+            <div class="geo-results">
+                <div id="geo-ips"></div>
+                <div class="audit-pager" id="geo-pager"></div>
+            </div>
+            <aside id="geo-focus" aria-label="История адреса" tabindex="-1"></aside>
+        </div>
+        <details class="geo-import">
+            <summary>Добавить сохранённый отчёт Router</summary>
+            <p class="audit-muted">Выберите JSON завершённой проверки из раздела «Сеть». В историю Router попадут только имя, IP, отметка проверки и время. Повторный импорт не создаёт дубликатов.</p>
+            <input id="geo-file" type="file" accept=".json,application/json" hidden>
+            <button type="button" class="btn btn-secondary" id="geo-import">Выбрать JSON</button>
+            <span class="audit-muted" id="geo-import-result" role="status"></span>
+        </details>
+        <p class="audit-muted">Хранятся до 50 000 событий за 90 дней. Статус блокировки показан на текущий момент. Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
+    </section>
     <section id="audit-network" role="tabpanel" aria-labelledby="tab-network" hidden>
         <div class="audit-section"><h2>Ручная проверка сети</h2><p class="audit-muted">При нажатии «Проверить» Router подключится к указанному адресу. Для поиска по имеющимся данным без подключения используйте «Карту».</p></div>
     <form id="diagnostics-form" class="diagnostics-form">
@@ -236,7 +304,7 @@
         </div>
     </section>
     <section class="diagnostics-history" aria-labelledby="diagnostics-history-title"><h2 id="diagnostics-history-title">Последние проверки</h2><ul id="diagnostics-history"></ul></section>
-    <p class="diagnostics-scope">Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 проверок хранятся до перезапуска.</p>
+    <p class="diagnostics-scope">Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 полных отчётов хранятся до перезапуска. В «Истории» сохраняются время, IP и имя из завершённых проверок.</p>
     </section>
     <div id="ip-compare" class="audit-bar" hidden>
         <p class="audit-muted" id="ip-compare-text">Для сверки адресов из файлов на ваш Router будут переданы только IP. Внешних запросов нет.</p>

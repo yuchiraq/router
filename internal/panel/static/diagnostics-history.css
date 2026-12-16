@@ -1,0 +1,83 @@
+#audit-history {margin-top:20px; font-size:14px; line-height:1.55}
+#audit-history :is(h2,h3,h4,p) {margin:0;overflow-wrap:anywhere}
+#audit-history h2 {font:550 16px/1.45 var(--display);letter-spacing:-.03em}
+#geo-warning {margin-bottom:16px!important}
+.geo-frame,.geo-detail {display:grid;grid-template-columns:minmax(0,2.1fr) minmax(275px,1fr);background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.geo-atlas {background:radial-gradient(circle,color-mix(in srgb,var(--muted) 17%,transparent) .75px,transparent 1px) 0 0/14px 14px; padding:16px 20px;display:grid;align-content:space-between}
+.geo-controls,.geo-legend,.geo-key {display:flex;align-items:center;gap:7px}
+.geo-controls button {height:35px;min-width:35px;padding:0 10px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--panel);font-weight:700;font-size:16px}
+.geo-controls button:first-child {font-size:12px}
+.geo-controls button:not(:disabled):hover {border-color:var(--violet)}
+.geo-controls button:disabled {opacity:.4}
+#geo-map {width:100%;aspect-ratio:2/1;display:block;margin:10px auto;max-width:920px;user-select:none;overflow:hidden}
+#geo-map.zoom {cursor:grab;touch-action:none}
+#geo-map.zoom:active {cursor:grabbing}
+#geo-map path {fill:color-mix(in srgb,var(--muted) 23%,var(--panel));fill-rule:evenodd;stroke:var(--panel);stroke-width:.7;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#geo-map .known {fill:color-mix(in srgb,var(--violet) var(--weight),var(--panel));cursor:pointer}
+#geo-map .selected,#geo-map .known:hover {fill:var(--accent);stroke:color-mix(in srgb,var(--ink) 60%,var(--panel));stroke-width:1.1}
+.geo-legend {font-size:11px;color:var(--muted);justify-content:center;flex-wrap:wrap}
+.geo-legend i {width:12%;height:7px;border-radius:4px;background:linear-gradient(90deg,color-mix(in srgb,var(--violet) 33%,var(--panel)),var(--violet))}
+.geo-key {margin-left:10px}
+.geo-key:before {content:'';background:var(--accent);border:1px solid var(--line);width:10px;height:10px;border-radius:50%}
+.geo-ranking {contain:size;display:flex;flex-direction:column;border-left:1px solid var(--line);min-height:0}
+#geo-countries {position:relative;overflow:auto;flex:1;height:0;scrollbar-width:thin}
+.geo-rank {width:100%;display:grid;grid-template-columns:minmax(0,1fr) 46px 58px;align-items:center;gap:6px;min-height:43px;padding:9px 18px;font-size:13px;font-weight:600;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;text-align:left;overflow-wrap:anywhere}
+.geo-rank span:not(:first-child) {text-align:right;font-variant-numeric:tabular-nums}
+.geo-ranking>div:first-child {min-height:54px;font-size:12px;color:var(--muted)}
+:is(button.geo-rank,.geo-row):hover {background:color-mix(in srgb,var(--ink) 4%,transparent)}
+:is(button.geo-rank,.geo-row)[aria-pressed=true] {background:var(--brand-soft);box-shadow:inset 3px 0 var(--violet);color:var(--violet)}
+.geo-heading {margin:28px 0 14px}
+.geo-heading h2 {margin-right:auto!important;scroll-margin-top:106px}
+.geo-heading .form-control {width:auto;max-width:min(100%,380px);text-overflow:ellipsis}
+.geo-detail {grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.geo-row {display:flex;align-items:center;justify-content:space-between;text-align:left;gap:14px;width:100%;background:none;color:var(--ink);font:inherit;border:0;border-bottom:1px solid var(--line);padding:13px 18px}
+.geo-row span {display:grid;min-width:0;overflow-wrap:anywhere}
+.geo-row span+span {text-align:right;flex-shrink:0;font-size:12px}
+.geo-row small,#geo-focus time {color:var(--muted);font-size:12px}
+.geo-row .geo-domain {color:var(--violet)}
+#geo-focus {padding:20px;border-left:1px solid var(--line);align-self:stretch;overflow-wrap:anywhere;scroll-margin-top:96px}
+#geo-focus h3 {font-family:var(--display);font-size:17px;font-weight:550;letter-spacing:-.02em}
+#geo-focus h4 {margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+#geo-focus>strong {display:inline-block;font-size:13px;margin:12px 0 3px}
+#geo-focus>p {margin-top:5px}
+.geo-open {color:var(--ink)}
+.geo-blocked {color:color-mix(in srgb,#ff5e52 67%,var(--ink))}
+.geo-tags {display:flex;flex-wrap:wrap;gap:0 12px;margin:10px 0;max-height:160px;overflow:auto}
+#geo-focus ol {list-style:none;padding:0 0 0 4px;margin:16px 0;max-height:430px;overflow:auto}
+#geo-focus li {display:grid;gap:2px;position:relative;padding:0 0 20px 17px;border-left:1px solid var(--line)}
+#geo-focus li:before {content:'';position:absolute;top:6px;left:-4px;width:7px;height:7px;background:var(--violet);border-radius:50%}
+#audit-history details {margin:18px 0;padding:14px 18px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere}
+#audit-history summary {color:var(--violet);font-weight:700;cursor:pointer}
+#audit-history details[open] summary {margin-bottom:8px}
+#geo-import {margin:12px 12px 0 0}
+#geo-status {font-size:12px;font-variant-numeric:tabular-nums}
+@media (max-width:950px){
+    .geo-atlas {padding:14px 12px}
+    .geo-frame {grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr)}
+    .geo-rank {padding-inline:12px}
+    #geo-focus,.geo-row {padding:14px}
+}
+@media (max-width:820px){
+    .geo-frame,.geo-detail {grid-template-columns:100%}
+    #geo-countries {height:auto;max-height:220px}
+    .geo-ranking {contain:none}
+    .geo-ranking,#geo-focus {border:0;border-top:1px solid var(--line)}
+    .geo-ranking>div:first-child {min-height:40px}
+}
+@media (max-width:610px){
+    #audit-history .audit-tools>* {flex:1 1 100%;min-width:0}
+    #audit-history .audit-tools>.form-control {flex:1 1 42%;width:0}
+    #audit-history .audit-tools>.audit-link {flex-basis:auto;min-height:32px}
+    #audit-history h2 {font-size:14px}
+    #audit-history .geo-heading>* {width:100%;max-width:100%}
+    .geo-heading {margin:20px 0 10px}
+    .geo-row {font-size:13px;gap:9px}
+    .geo-row span+span {max-width:42%}
+    .geo-row small {font-size:11px}
+    .geo-legend {font-size:10px;gap:4px}
+    .geo-key {margin-left:4px}
+    .geo-controls {gap:4px}
+    #geo-focus h3 {font-size:15px}
+    .geo-controls button {padding:0 7px}
+    #geo-countries {max-height:185px}
+}

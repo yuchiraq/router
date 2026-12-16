@@ -15,12 +15,18 @@
         const short=hit?.hits ? 'Подозрительных запросов ' + hit.hits : hit?.banned ? 'Заблокирован' : '';
         return [assets.describe(info),assets.os(ip),short].filter(Boolean).join(' · ');
     }
-    function ipFacts(dl,ip) {
+    function ipFacts(dl,ip,reported=false) {
         if (archive || !ip) return;
         const info=ipInfo(ip), note=assets.warning(info), os=assets.os(ip);
         if (info) dl.append(node('dt','Сеть'),node('dd',assets.describe(info)));
         if (os) dl.append(node('dt','ОС сервера'),node('dd',os));
         if (note) dl.append(node('dt','Журнал Router'),node('dd',note,'ip-warning'));
+        if (!info?.match && !reported) return;
+        const link=node('a','История адреса','audit-link');
+        link.href='#history?ip='+encodeURIComponent(ip);
+        const row=node('dd');
+        row.append(link);
+        dl.append(node('dt','События'),row);
     }
     const time = new Intl.DateTimeFormat('ru-RU', {dateStyle:'short', timeStyle:'short'});
     const stamp = at => time.format(new Date(at));
@@ -83,8 +89,8 @@
             tab.setAttribute('aria-selected', String(active));
             $(tab.getAttribute('aria-controls')).hidden = !active;
         }
-        $('audit-refresh').parentElement.hidden = !!archive || next === 'network';
-        $('audit-time').hidden = !!archive || next === 'network';
+        $('audit-refresh').parentElement.hidden = !!archive || ['network','history'].includes(next);
+        $('audit-time').hidden = !!archive || ['network','history'].includes(next);
         $('review-console').hidden = !!archive || !['map','fixes'].includes(next);
         window.dispatchEvent(new Event('router-tabs-change'));
         window.dispatchEvent(new Event('router-audit-mode'));
@@ -283,7 +289,7 @@
         if (assets.normalize(site.name)) ipFacts(dl,site.name);
         for (const a of site.addresses) {
             fact(sources[a.kind],[a.ip, a.at && stamp(a.at), a.checkedAt && 'HTML от ' + stamp(a.checkedAt)].filter(Boolean).join(' · '));
-            ipFacts(dl,a.ip);
+            ipFacts(dl,a.ip,a.kind==='report');
         }
         if (!site.addresses.length) fact('IP-адреса','Нет данных о привязке');
         for (const route of site.routes) {
@@ -549,7 +555,7 @@
         $('archive-bar').hidden = !open;
         $('archive-label').textContent = open ? 'Снимок из файла · ' + stamp(baseline.at) : '';
         $('map-filter').querySelector('[value=flagged]').hidden=open;
-        $('tab-hosts').hidden=$('tab-network').hidden = $('tab-data').hidden = $('map-import').hidden = open;
+        $('tab-history').hidden=$('tab-hosts').hidden=$('tab-network').hidden = $('tab-data').hidden = $('map-import').hidden = open;
         $('map-search').value = $('fix-query').value = $('fix-source').value = fixDomain = selected = '';
         $('map-filter').value = 'all';
         $('fix-filter').value = 'issues';

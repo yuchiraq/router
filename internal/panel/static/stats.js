@@ -547,7 +547,7 @@
                                     }
                                     suspiciousRows += '<div class="disk-row">' +
                                         '<div class="disk-main">' +
-                                            '<div class="disk-title">' + escapeHTML(item.ip) + '</div>' +
+                                            '<div class="disk-title"><a href="/diagnostics#history?ip=' + encodeURIComponent(item.ip) + '" title="История адреса">' + escapeHTML(item.ip) + '</a></div>' +
                                             networkHTML(addressBook[item.ip]) +
                                             '<div class="disk-subtitle">' + escapeHTML(reasonLabel(item.reason)) + ' • запросов: ' + item.count + (item.autoBanned ? ' · автоблокировка' : '') + '</div>' +
                                         '</div>' +
@@ -598,7 +598,7 @@
                                     var ban = data.autoBanned[ai];
                                     autoRows += '<div class="disk-row">' +
                                         '<div class="disk-main">' +
-                                            '<div class="disk-title">' + escapeHTML(ban.ip) + '</div>' +
+                                            '<div class="disk-title"><a href="/diagnostics#history?ip=' + encodeURIComponent(ban.ip) + '" title="История адреса">' + escapeHTML(ban.ip) + '</a></div>' +
                                             networkHTML(addressBook[ban.ip]) +
                                             '<div class="disk-subtitle">' + escapeHTML(reasonLabel(ban.reason)) + ' • запросов: ' + ban.count + '</div>' +
                                         '</div>' +

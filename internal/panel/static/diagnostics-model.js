@@ -76,7 +76,7 @@
             seen.add(name);
             const site = get(name);
             for (const ip of job.report.addresses) {
-                site.addresses.push({ip, kind:'report', at:job.startedAt});
+                site.addresses.push({ip, kind:'report', at:job.finishedAt || job.startedAt});
             }
             for (const item of job.report.web) {
                 const cert = item.certificate;

@@ -148,7 +148,7 @@ func (h *Handler) collectReview(panel *http.Server, now time.Time, dependencySum
 func checkPanelGuards(handler http.Handler) inventory.Check {
 	c := inventory.Check{ID: "panel.guards", Scope: "Панель", Title: "Защита данных без входа",
 		Verify: "Повторите самопроверку после обновления Router. Все закрытые обработчики должны вернуть 401 без сессии."}
-	paths := []string{"/diagnostics/map", "/diagnostics/data", "/account/data", "/backups/data", "/settings/data", "/notifications/data"}
+	paths := []string{"/diagnostics/map", "/diagnostics/history", "/diagnostics/data", "/account/data", "/backups/data", "/settings/data", "/notifications/data"}
 	for _, path := range paths {
 		req := httptest.NewRequest(http.MethodGet, "https://router.invalid"+path, nil)
 		req.Header.Set("Accept", "application/json")

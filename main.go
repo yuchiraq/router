@@ -7,11 +7,14 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"router/internal/clog"
 	"router/internal/gpt"
+	"router/internal/history"
 	"router/internal/inventory"
 	"router/internal/logstream"
 	"router/internal/notify"
@@ -56,11 +59,31 @@ func main() {
 	log.SetOutput(logstream.NewConsoleMux(os.Stderr, broadcaster))
 
 	// Suspicious IP reputation storage
-	ipReputation := storage.NewIPReputationStore("ip_reputation.json")
+	journal, err := history.Open("history", ipDB)
+	var onBan func(storage.BanEvent)
+	if err != nil {
+		clog.Errorf("IP history unavailable, reputation protection remains enabled: %v", err)
+	} else {
+		onBan = journal.Ban
+	}
+	ipReputation := storage.NewIPReputationStoreWithSink("ip_reputation.json", onBan)
 	if err := ipReputation.LastError(); err != "" {
 		clog.Fatalf("IP reputation unavailable: %s. Restore the reputation file before starting Router.", err)
 	}
 	go ipReputation.StartMaintenance(context.Background())
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		signal.Stop(stop)
+		ipReputation.Cleanup()
+		if journal != nil {
+			if err := journal.Close(); err != nil {
+				clog.Errorf("Closing IP history: %v", err)
+			}
+		}
+		os.Exit(0)
+	}()
 	backupStore := storage.NewBackupStore("backup_config.json")
 	notifyStore := storage.NewNotificationStore("notifications.json")
 	gptStore := storage.NewGPTStore("gpt.json")
@@ -125,6 +148,7 @@ func main() {
 		panelHandler := panel.NewHandler(store, adminStore, stats, broadcaster, ipReputation, backupStore, notifyStore, gptStore, gptClient, notifier)
 		panelHandler.SetDiskMonitor(diskMonitor)
 		panelHandler.SetIPDatabase(ipDB)
+		panelHandler.SetHistory(journal)
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 		panelHandler.SetPasskeys(passkeys)
 
@@ -149,6 +173,7 @@ func main() {
 		panelMux.HandleFunc("/diagnostics", panelHandler.DiagnosticsPage)
 		panelMux.HandleFunc("/diagnostics/data", panelHandler.DiagnosticsData)
 		panelMux.HandleFunc("/diagnostics/map", panelHandler.DiagnosticsMap)
+		panelMux.HandleFunc("/diagnostics/history", panelHandler.DiagnosticsHistory)
 		panelMux.HandleFunc("/diagnostics/addresses", panelHandler.DiagnosticAddresses)
 		panelMux.HandleFunc("/diagnostics/local", panelHandler.DiagnosticsLocal)
 		panelMux.HandleFunc("/diagnostics/recheck", panelHandler.DiagnosticsRecheck)

@@ -34,6 +34,19 @@ type SuspiciousIP struct {
 	WindowStart time.Time `json:"windowStart,omitempty"`
 	WindowCount int       `json:"windowCount,omitempty"`
 }
+
+// BanEvent is a copy of a state transition, without request data. Legacy
+// records may have an unknown (zero) start time.
+type BanEvent struct {
+	IP       string    `json:"ip"`
+	Kind     string    `json:"kind"`
+	At       time.Time `json:"at"`
+	Until    time.Time `json:"until,omitzero"`
+	Hits     int       `json:"hits"`
+	Reason   string    `json:"reason"`
+	Imported bool      `json:"imported"`
+}
+
 type ipReputationData struct {
 	Entries map[string]*SuspiciousIP `json:"entries"`
 }
@@ -44,6 +57,7 @@ type IPReputationStore struct {
 	nowFn         func() time.Time
 	autoBanWindow time.Duration
 	autoBanHits   int
+	banSink       func(BanEvent)
 	dirty         bool
 	lastError     string
 }
@@ -64,7 +78,19 @@ func reputationIP(raw string) string {
 func ValidReputationIP(raw string) bool { return reputationIP(raw) != "" }
 
 func NewIPReputationStore(path string) *IPReputationStore {
-	s := &IPReputationStore{path: path, entries: map[string]*SuspiciousIP{}, nowFn: time.Now, autoBanWindow: envDurationSeconds("IP_AUTO_BAN_WINDOW_SEC", defaultAutoBanWindow), autoBanHits: envInt("IP_AUTO_BAN_HITS", defaultAutoBanHits)}
+	return NewIPReputationStoreWithSink(path, nil)
+}
+
+// NewIPReputationStoreWithSink replays stored bans before applying expirations.
+// The sink must handle replay on restart, never block, and never call back into
+// the store. Live transitions are delivered in order under the store lock.
+func NewIPReputationStoreWithSink(path string, sink func(BanEvent)) *IPReputationStore {
+	s := &IPReputationStore{
+		path: path, entries: map[string]*SuspiciousIP{}, nowFn: time.Now,
+		autoBanWindow: envDurationSeconds("IP_AUTO_BAN_WINDOW_SEC", defaultAutoBanWindow),
+		autoBanHits:   envInt("IP_AUTO_BAN_HITS", defaultAutoBanHits),
+		banSink:       sink,
+	}
 	s.load()
 	return s
 }
@@ -90,7 +116,7 @@ func (s *IPReputationStore) load() {
 			continue
 		}
 		e.IP = ip
-		if e.AutoBanned && e.BanUntil.IsZero() {
+		if e.AutoBanned && e.BanUntil.IsZero() && !e.BannedAt.IsZero() {
 			e.BanUntil = e.BannedAt.Add(autoBanDuration)
 			s.dirty = true
 		}
@@ -100,6 +126,13 @@ func (s *IPReputationStore) load() {
 		}
 		if ip != key {
 			s.dirty = true
+		}
+	}
+	if s.banSink != nil {
+		for _, e := range s.entries {
+			if e.Banned {
+				s.reportBanLocked(e, true)
+			}
 		}
 	}
 	s.pruneLocked(s.nowFn())
@@ -143,24 +176,57 @@ func (s *IPReputationStore) LastError() string {
 	return s.lastError
 }
 
+func (s *IPReputationStore) reportBanLocked(e *SuspiciousIP, imported bool) {
+	if s.banSink == nil {
+		return
+	}
+	event := BanEvent{
+		IP: e.IP, Kind: "manual", At: e.BannedAt.UTC(), Until: e.BanUntil.UTC(),
+		Hits: e.Count, Reason: "manual ban", Imported: imported,
+	}
+	if e.AutoBanned {
+		event.Kind = "auto"
+		switch e.Reason {
+		case "unknown host", "suspicious path probe", "too many suspicious requests":
+			event.Reason = e.Reason
+		default:
+			event.Reason = "other"
+		}
+	}
+	s.banSink(event)
+}
+
 func expireBan(e *SuspiciousIP, now time.Time) bool {
-	if !e.Banned || e.BanUntil.IsZero() || now.Before(e.BanUntil) {
+	// A legacy automatic ban with neither timestamp expires immediately.
+	if !e.Banned || (!e.AutoBanned && e.BanUntil.IsZero()) || now.Before(e.BanUntil) {
 		return false
 	}
+	clearBan(e)
+	return true
+}
+
+func clearBan(e *SuspiciousIP) {
 	e.Banned = false
 	e.AutoBanned = false
 	e.BannedAt = time.Time{}
 	e.BanUntil = time.Time{}
 	e.WindowStart = time.Time{}
 	e.WindowCount = 0
-	return true
+}
+
+func (s *IPReputationStore) expireBanLocked(e *SuspiciousIP, now time.Time) {
+	until := e.BanUntil
+	if expireBan(e, now) {
+		s.dirty = true
+		if s.banSink != nil {
+			s.banSink(BanEvent{IP: e.IP, Kind: "expired", At: until.UTC(), Hits: e.Count})
+		}
+	}
 }
 
 func (s *IPReputationStore) pruneLocked(now time.Time) {
 	for ip, e := range s.entries {
-		if expireBan(e, now) {
-			s.dirty = true
-		}
+		s.expireBanLocked(e, now)
 		if !e.Banned && !now.Before(e.LastSeen.Add(reputationRetention)) {
 			delete(s.entries, ip)
 			s.dirty = true
@@ -229,9 +295,7 @@ func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) 
 		entry = &SuspiciousIP{IP: ip, FirstSeen: now}
 		s.entries[ip] = entry
 	}
-	if expireBan(entry, now) {
-		s.dirty = true
-	}
+	s.expireBanLocked(entry, now)
 	if entry.Banned {
 		return false, entry.BanUntil
 	}
@@ -256,6 +320,7 @@ func (s *IPReputationStore) MarkSuspicious(ip, reason string) (bool, time.Time) 
 		entry.BannedAt = now
 		entry.BanUntil = now.Add(autoBanDuration)
 		s.saveLocked()
+		s.reportBanLocked(entry, false)
 		return true, entry.BanUntil
 	}
 	return false, time.Time{}
@@ -280,6 +345,7 @@ func (s *IPReputationStore) Ban(ip string) bool {
 		entry = &SuspiciousIP{IP: ip, Reason: "manual ban", FirstSeen: now, LastSeen: now}
 		s.entries[ip] = entry
 	}
+	s.expireBanLocked(entry, now)
 	if entry.Banned && !entry.AutoBanned {
 		return false
 	}
@@ -289,6 +355,7 @@ func (s *IPReputationStore) Ban(ip string) bool {
 	entry.BanUntil = time.Time{}
 	s.dirty = true
 	s.saveLocked()
+	s.reportBanLocked(entry, false)
 	return true
 }
 
@@ -300,14 +367,17 @@ func (s *IPReputationStore) Unban(ip string) bool {
 	if e == nil || !e.Banned {
 		return false
 	}
-	e.Banned = false
-	e.AutoBanned = false
-	e.BannedAt = time.Time{}
-	e.BanUntil = time.Time{}
-	e.WindowStart = time.Time{}
-	e.WindowCount = 0
+	now := s.nowFn()
+	s.expireBanLocked(e, now)
+	if !e.Banned {
+		return false
+	}
+	clearBan(e)
 	s.dirty = true
 	s.saveLocked()
+	if s.banSink != nil {
+		s.banSink(BanEvent{IP: e.IP, Kind: "unban", At: now.UTC(), Hits: e.Count})
+	}
 	return true
 }
 
@@ -316,7 +386,11 @@ func (s *IPReputationStore) Remove(ip string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := s.entries[ip]
-	if e == nil || e.Banned {
+	if e == nil {
+		return false
+	}
+	s.expireBanLocked(e, s.nowFn())
+	if e.Banned {
 		return false
 	}
 	delete(s.entries, ip)
@@ -333,9 +407,7 @@ func (s *IPReputationStore) IsBanned(ip string) bool {
 	if e == nil {
 		return false
 	}
-	if expireBan(e, s.nowFn()) {
-		s.dirty = true
-	}
+	s.expireBanLocked(e, s.nowFn())
 	return e.Banned
 }
 
