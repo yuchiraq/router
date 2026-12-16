@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,19 +53,15 @@ func osName(text string) string {
 }
 
 func fillHostOS(h *HostInventory) {
-	for _, path := range []string{"/etc/os-release", "/usr/lib/os-release"} {
-		if raw, err := os.ReadFile(path); err == nil {
-			h.OS = osName(string(raw))
-			if h.OS != "" {
-				break
-			}
-		}
-	}
-	if raw, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
-		s := strings.TrimSpace(string(raw))
-		if len(s) <= 128 && strings.IndexFunc(s, unicode.IsControl) == -1 {
-			h.Kernel = s
-		}
+	switch runtime.GOOS {
+	case "linux":
+		fillLinuxVersion(h)
+	case "windows":
+		h.OS = "Windows"
+	case "darwin":
+		h.OS = "macOS"
+	default:
+		h.OS = runtime.GOOS
 	}
 	h.Addresses = []string{}
 	addresses, _ := net.InterfaceAddrs()
@@ -80,4 +77,24 @@ func fillHostOS(h *HostInventory) {
 	}
 	slices.Sort(h.Addresses)
 	h.Addresses = slices.Compact(h.Addresses)
+}
+
+func fillLinuxVersion(h *HostInventory) {
+	for _, path := range []string{"/etc/os-release", "/usr/lib/os-release"} {
+		if raw, err := os.ReadFile(path); err == nil {
+			h.OS = osName(string(raw))
+			if h.OS != "" {
+				break
+			}
+		}
+	}
+	if h.OS == "" {
+		h.OS = "Linux"
+	}
+	if raw, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+		s := strings.TrimSpace(string(raw))
+		if len(s) <= 128 && strings.IndexFunc(s, unicode.IsControl) == -1 {
+			h.Kernel = s
+		}
+	}
 }

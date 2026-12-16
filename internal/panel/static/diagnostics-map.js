@@ -31,15 +31,37 @@
     const map = $('map-graph');
     const small = matchMedia('(max-width:680px)');
     let list = small.matches, mapPage = 0, fixPage = 0, selected = '', fixDomain = '';
-    let live, baseline, archive, records = [], reports = [], model = inventory.build({});
+    let live, baseline, archive, records = [], references = [], origins = [], reports = [], model = inventory.build({});
     const view = () => archive || model;
     let renderedAt, current = 'map', pending = false;
-    const node = (tag, text, cls) => {
+    let treeOpen = location.hash==='#domains', exactSite='', returnToTree=null, branchFixes=false;
+    const resetFilters=()=>{
+        exactSite='';
+        $('map-search').value='';
+        $('map-filter').value='all';
+        mapPage=0;
+    };
+    const domainTree=RouterDomains.mount({node,button,showFixes,captionFor,flagged,resetFilters,redraw:renderMap,
+        openGraph:(value,name)=>{
+            returnToTree={query:$('map-search').value, filter:$('map-filter').value};
+            treeOpen=false;
+            list=small.matches;
+            resetFilters();
+            $('map-search').value=value || name;
+            if (!value) exactSite=name;
+            selected=name;
+            const found=inventory.search(view().sites,value).findIndex(s=>s.name===name);
+            mapPage=value ? Math.max(0,Math.floor(found/8)) : 0;
+            renderMap();
+            $('map-links').scrollIntoView({block:'nearest'});
+        }
+    });
+    function node(tag, text, cls) {
         const el = document.createElement(tag);
         if (text !== undefined) el.textContent = text;
         if (cls) el.className = cls;
         return el;
-    };
+    }
     function button(label, action, cls = 'audit-link') {
         const el = node('button', label, cls);
         el.type = 'button';
@@ -134,6 +156,7 @@
         $('map-detail').scrollIntoView({block:'nearest'});
     }
     function searchFor(value) {
+        exactSite='';
         $('map-search').value = value;
         $('map-filter').value = 'all';
         mapPage = 0;
@@ -203,16 +226,27 @@
     }
     function renderMap() {
         const text = $('map-search').value, filter = $('map-filter').value;
-        const sites = inventory.search(view().sites, text, filter).filter(s => filter!=='flagged' ||
-            [...s.ips,s.name,...s.services.map(serviceIP)].some(flagged));
+        const sites = inventory.search(view().sites, text, filter).filter(s => (!exactSite || s.name===exactSite) &&
+            (filter!=='flagged' || [...s.ips,s.name,...s.services.map(serviceIP)].some(flagged)));
+        $('map-reset').hidden = !text && filter === 'all';
+        $('map-links').setAttribute('aria-pressed',String(!treeOpen && !list));
+        $('map-domains').setAttribute('aria-pressed',String(treeOpen));
+        $('map-format').setAttribute('aria-pressed',String(!treeOpen && list));
+        $('domain-panel').hidden=$('domains-head').hidden=!treeOpen;
+        $('map-frame').hidden=$('map-detail').hidden=$('audit-map').querySelector('.audit-caption').hidden=treeOpen;
+        $('domain-back').hidden=treeOpen || !returnToTree;
+        if (treeOpen) {
+            drawing=null;
+            edges=[];
+            domainTree.render(view().sites,sites,text,filter);
+            return;
+        }
         const size = 8;
         mapPage = Math.max(0, Math.min(mapPage, Math.ceil(sites.length / size) - 1));
         const shown = sites.slice(mapPage * size, (mapPage + 1) * size);
         const site = shown.find(s => s.name === selected) || shown[0];
         selected = site?.name || '';
-        $('map-reset').hidden = !text && filter === 'all';
-        $('map-format').textContent = list ? 'Граф' : 'Списком';
-        $('map-format').disabled = !sites.length;
+
         $('map-empty').hidden = !!site;
         $('map-viewport').hidden = !site;
         $('map-empty').textContent = view().sites.length ? 'В источниках нет совпадений. Проверьте запрос и фильтр.' :
@@ -243,6 +277,8 @@
         box.append(head);
         const dl = node('dl',undefined,'map-facts');
         const fact = (key, value) => dl.append(node('dt',key),node('dd',value));
+        const evidence=RouterDomains.sources(site);
+        if (evidence.length) fact('Источники',evidence.join(' · '));
         if (site.aliases.length) fact('CNAME', [site.name,...site.aliases].join(' → '));
         if (assets.normalize(site.name)) ipFacts(dl,site.name);
         for (const a of site.addresses) {
@@ -265,14 +301,36 @@
         if (site.routes.length && !site.addresses.some(a => a.checkedAt)) fact('Проверка HTML','Нет подходящего ответа за последние сутки');
         box.append(dl);
     }
-    $('map-search').oninput = $('map-filter').onchange = () => { mapPage = 0; renderMap(); };
-    $('map-format').onclick = () => { list = !list; renderMap(); };
+    $('map-search').oninput = $('map-filter').onchange = () => { exactSite=''; mapPage = 0; renderMap(); };
+    $('map-format').onclick = () => { treeOpen=false; list=true; renderMap(); };
+    $('map-links').onclick = () => { treeOpen=false; list=false; renderMap(); };
+    $('map-domains').onclick = () => {
+        if (treeOpen) return;
+        if (returnToTree) { $('domain-back').click();return; }
+        domainTree.start(view().sites,$('map-search').value,selected);
+        treeOpen=true;
+        resetFilters();
+        renderMap();
+    };
+    $('domain-back').onclick = () => {
+        if (!returnToTree) return;
+        $('map-search').value=returnToTree.query;
+        $('map-filter').value=returnToTree.filter;
+        returnToTree=null;
+        exactSite='';
+        treeOpen=true;
+        renderMap();
+    };
+    window.addEventListener('hashchange',()=>{
+        if (location.hash==='#domains') { jump('map'); $('map-domains').click(); }
+    });
     $('map-reset').onclick = () => searchFor('');
     $('map-import').onclick = () => jump('data');
     small.onchange = () => { list = small.matches; renderMap(); };
 
-    function showFixes(domain = '') {
+    function showFixes(domain = '', subtree = false) {
         fixDomain = domain;
+        branchFixes = subtree;
         $('fix-query').value = '';
         $('fix-source').value = '';
         $('fix-filter').value = domain ? 'all' : 'issues';
@@ -286,7 +344,7 @@
         const priority = $('fix-filter').value;
         const source = $('fix-source').value;
         const scoped = view().checks.filter(row => {
-            if (fixDomain && row.domain !== fixDomain) return false;
+            if (fixDomain && (branchFixes ? !RouterDomains.inside(row.domain,fixDomain) : row.domain!==fixDomain)) return false;
             if (source === 'review' ? !row.review : source && source !== row.source) return false;
             return !text || [row.domain,row.title,row.scope,row.evidence,row.source,row.fix].join(' ').toLowerCase().includes(text);
         });
@@ -295,7 +353,7 @@
         $('fix-totals').textContent = ['Всего ' + scoped.length, 'Требуют действий ' + scoped.filter(inventory.actionable).length,
             ...['unknown','info','ok'].map(level => levels[level] + ' ' + scoped.filter(r => r.level === level).length)].join('  ·  ');
         container.replaceChildren();
-        if (fixDomain) container.append(button(fixDomain + '  ×  Снять фильтр', () => {fixDomain=''; fixPage=0; renderFixes();}));
+        if (fixDomain) container.append(button((branchFixes?'Ветвь ':'') + fixDomain + '  ×  Снять фильтр', () => {fixDomain=''; branchFixes=false;fixPage=0; renderFixes();}));
         if (!rows.length) container.append(node('p','Нет результатов по выбранным условиям. Проверьте охват в фильтре «Все результаты».','audit-blank'));
         const size = 25;
         fixPage = Math.max(0, Math.min(fixPage, Math.ceil(rows.length/size)-1));
@@ -390,14 +448,14 @@
         for (const site of sites) options.append(new Option(site.name,site.name));
         select.replaceChildren(options);
         if (sites.some(site => site.name === old)) select.value = old;
-        $('zone-clear').hidden = !records.length;
-        $('audit-export').disabled = !live && !records.length && !reports.length;
+        $('zone-clear').hidden = !records.length && !references.length;
+        $('audit-export').disabled = !live && !records.length && !references.length && !reports.length;
     }
     // Build before committing inputs so a malformed file cannot destroy a valid project.
     function rebuild(next = {}) {
-        const source = {live, records, reports, ...next};
-        const updated = inventory.build({...source.live, records:source.records, reports:source.reports});
-        ({live, records, reports} = source);
+        const source = {live, records, references, origins, reports, ...next};
+        const updated = inventory.build({...source.live, records:source.records, references:source.references, origins:source.origins, reports:source.reports});
+        ({live, records, references, origins, reports} = source);
         model = updated;
         assets.setFileIPs(records.filter(r=>r.type==='A' || r.type==='AAAA').map(r=>r.value));
         renderedAt = new Date().toISOString();
@@ -415,11 +473,21 @@
         }
         if (input.id === 'zone-file') {
             const origin = $('zone-origin').value.trim();
-            const distinct = new Map();
+            const distinct = new Map(), refs = new Map(), roots = new Set();
+            let serviceCount=0;
             let ignored = 0;
             for (const file of files) {
                 const zone = RouterZone.parse(await file.text(), origin);
                 ignored += zone.ignored;
+                if (zone.origin) roots.add(zone.origin);
+                for (const ref of zone.references) {
+                    const key=[ref.owner,ref.type,ref.name].join(' ');
+                    if (ref.type!=='CNAME') {
+                        if (refs.has(key)) ignored++;
+                        else serviceCount++;
+                    }
+                    refs.set(key,ref);
+                }
                 for (const rr of zone.records) {
                     const key = [rr.name,rr.type,rr.value].join(' ');
                     if (distinct.has(key)) ignored++;
@@ -427,11 +495,15 @@
                     if (distinct.size > 5000) throw new Error('В выгрузке больше 5 000 записей DNS.');
                 }
             }
-            rebuild({records:[...distinct.values()]});
-            $('zone-status').textContent = 'Принято записей ' + records.length + ' · Пропущено ' + ignored;
+            const count=distinct.size+serviceCount;
+            if (count>5000 || refs.size>5000) throw new Error('В выгрузке больше 5 000 записей DNS.');
+            domainTree.reset();
+            returnToTree=null;
+            rebuild({records:[...distinct.values()],references:[...refs.values()],origins:[...roots]});
+            $('zone-status').textContent = 'Принято записей ' + count + ' · Пропущено ' + ignored;
             searchFor('');
             jump('map');
-            RouterUI.announce('Карта обновлена. Записей DNS — ' + records.length);
+            RouterUI.announce('Карта обновлена. Записей DNS — ' + count);
         } else if (input.id === 'report-file') {
             const domain = $('report-scope').value;
             const item = {...RouterAuditImport.parse(await files[0].text()), domain};
@@ -463,11 +535,17 @@
         };
     }
     $('zone-clear').onclick = () => {
-        rebuild({records:[]});
+        domainTree.reset();
+        returnToTree=null;
+        resetFilters();
+        rebuild({records:[],references:[],origins:[]});
         $('zone-status').textContent = '';
     };
     function toggleArchive(open) {
         archive = open ? inventory.openSnapshot(baseline) : null;
+        returnToTree=null;
+        exactSite='';
+        domainTree.reset();
         $('archive-bar').hidden = !open;
         $('archive-label').textContent = open ? 'Снимок из файла · ' + stamp(baseline.at) : '';
         $('map-filter').querySelector('[value=flagged]').hidden=open;
@@ -550,10 +628,11 @@
             if (recheck) await read('recheck','POST');
             const [topology, audit] = await Promise.all([read('map'),read('local')]);
             assets.setHost(topology.host,topology.addressBook || {});
-            rebuild({live:{routes:topology.routes, local:audit.checks, review:audit.review, jobs:topology.jobs, at:topology.checkedAt}});
+            rebuild({live:{routes:topology.routes, local:audit.checks, review:audit.review, jobs:topology.jobs, at:topology.checkedAt,
+                domainRoots:topology.domainRoots, certificateNames:topology.certificateNames}});
             if (recheck) RouterUI.announce('Самопроверка завершена. Замечаний — ' + audit.review.history[0].issues);
             if (!audit.review && !recheck) setTimeout(() => {
-                if (!archive && !live?.review && ['map','fixes'].includes(current) && !document.hidden) refresh();
+                if (!archive && !live?.review && ['map','fixes','hosts'].includes(current) && !document.hidden) refresh();
             }, 7000);
             $('audit-time').textContent = 'Данные Router · ' + stamp(topology.checkedAt);
             if (topology.skipped) {
@@ -574,7 +653,7 @@
     // Keep an open map current when a new observation arrives. This only
     // refreshes the admin data, and stops when the tab isn't visible.
     setInterval(() => {
-        if (['map','hosts'].includes(current) && !document.hidden && !$('host-list').contains(document.activeElement) && !archive && !$('map-graph').contains(document.activeElement) &&
+        if (['map','hosts'].includes(current) && !document.hidden && !$('host-list').contains(document.activeElement) && !archive && !$('domain-root').matches(':focus') && !$('domain-panel').contains(document.activeElement) && !$('map-graph').contains(document.activeElement) &&
             !$('map-detail').contains(document.activeElement)) refresh();
     }, 60000);
     refresh();

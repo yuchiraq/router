@@ -7,10 +7,51 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"router/internal/diagnostics"
+	"router/internal/inventory"
 	"router/internal/storage"
 )
+
+func TestInventoryOnlyRefreshesWithReview(t *testing.T) {
+	h := secureTestHandler(t)
+	h.diagnostics = NewDiagnostics()
+	runs := 0
+	h.reviews = &reviewMonitor{
+		collect: func(time.Time) []reviewRow { return nil },
+		collectHost: func(now time.Time) *inventory.HostInventory {
+			runs++
+			return &inventory.HostInventory{At: now, Version: 1, OS: "Test OS", Addresses: []string{"192.0.2.3"}}
+		},
+	}
+	if got := h.reviews.localHost(time.Now()); got != nil || runs != 0 {
+		t.Fatal("Host appeared before the first review")
+	}
+	if !h.reviews.run(false) {
+		t.Fatal("Review did not run")
+	}
+	for range 3 {
+		snapshot := h.diagnosticSnapshot()
+		host, ok := snapshot["host"].(*inventory.HostInventory)
+		if !ok || host == nil || host.OS != "Test OS" || runs != 1 {
+			t.Fatal("Expected a cached host from a single review")
+		}
+		if _, ok := snapshot["addressBook"].(map[string]addressDetails)["192.0.2.3"]; !ok {
+			t.Fatal("Missing interface enrichment")
+		}
+	}
+	if h.reviews.localHost(time.Now().Add(31*time.Minute)) != nil || h.reviews.localHost(time.Now().Add(-2*time.Minute)) != nil {
+		t.Fatal("Unreliable timeline accepted")
+	}
+	if !h.reviews.run(true) || runs != 2 || h.reviews.run(true) || runs != 2 {
+		t.Fatal("Manual review must refresh the host and respect the cooldown")
+	}
+	raw, err := json.Marshal(h.reviews.snapshot())
+	if err != nil || strings.Contains(string(raw), "192.0.2.3") || strings.Contains(string(raw), "Test OS") {
+		t.Fatal("The review payload should not include the local host")
+	}
+}
 
 func TestInventoryAddressPrivacy(t *testing.T) {
 	h := secureTestHandler(t)

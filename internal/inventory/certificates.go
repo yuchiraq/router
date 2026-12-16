@@ -47,23 +47,11 @@ func ReviewCertificates(directory, host string, now time.Time) []Check {
 		return []Check{base.result("unknown", "Для проверки кэша требуется доменное имя.")}
 	}
 
-	unavailable := base.result("unknown", "Локальный кэш сертификатов недоступен.")
-	if directory == "" || strings.HasPrefix(filepath.VolumeName(directory), `\\`) {
-		return []Check{unavailable}
-	}
-	directory = filepath.Clean(directory)
-	dir, err := os.Lstat(directory)
-	if err != nil || !dir.IsDir() {
-		return []Check{unavailable}
-	}
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		return []Check{unavailable}
+	root := openCertificateRoot(directory)
+	if root == nil {
+		return []Check{base.result("unknown", "Локальный кэш сертификатов недоступен.")}
 	}
 	defer root.Close()
-	if opened, err := root.Stat("."); err != nil || !os.SameFile(dir, opened) {
-		return []Check{unavailable}
-	}
 
 	var checks []Check
 	for _, suffix := range []string{"", "+rsa"} {
@@ -95,6 +83,26 @@ func ReviewCertificates(directory, host string, now time.Time) []Check {
 		return []Check{base.result("unknown", "В кэше Router нет сертификата для этого домена.")}
 	}
 	return checks
+}
+
+func openCertificateRoot(directory string) *os.Root {
+	if directory == "" || strings.HasPrefix(filepath.VolumeName(directory), `\\`) {
+		return nil
+	}
+	directory = filepath.Clean(directory)
+	dir, err := os.Lstat(directory)
+	if err != nil || !dir.IsDir() {
+		return nil
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return nil
+	}
+	if opened, err := root.Stat("."); err != nil || !os.SameFile(dir, opened) {
+		root.Close()
+		return nil
+	}
+	return root
 }
 
 func eligibleCertificateFile(mode os.FileMode, size int64) bool {

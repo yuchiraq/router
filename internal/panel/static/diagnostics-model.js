@@ -8,7 +8,8 @@
     const unique = values => [...new Set(values)].sort();
     const identity = row => JSON.stringify([row.source, row.domain, row.scope, row.id]);
 
-    function build({routes = [], records = [], jobs = [], local = [], reports = [], review}) {
+    function build({routes = [], records = [], jobs = [], local = [], reports = [], review,
+        certificateNames = [], domainRoots = {}, references = [], origins = [], at}) {
         const domains = new Map(), checks = [], zone = new Map();
         const get = name => {
             if (!domains.has(name)) domains.set(name, {name, routes:[], addresses:[], aliases:[], checks:[]});
@@ -148,6 +149,55 @@
                 });
             }
         }
+        // A DNS target does not inherit the owner's service, IP, or availability.
+        for (const {name,type,owner} of references) {
+            const target = get(name);
+            const address = target.addresses.some(a => a.kind==='zone');
+            const maybeAlias = target.aliases.length && ['MX','NS','SRV'].includes(type);
+            add(name,'DNS',{
+                id:'target.'+type, scope:owner, title:'Цель записи '+type,
+                level:maybeAlias ? 'low' : address ? 'ok' : 'unknown',
+                evidence:owner+' → '+name+'. '+(maybeAlias ? 'Цель ведёт на псевдоним CNAME.' :
+                    address ? 'В загруженной зоне найден адрес.' : 'В загруженных записях нет конечного адреса. Выгрузка может быть неполной.'),
+                fix:maybeAlias ? 'Проверьте, можно ли заменить псевдоним прямым именем сервера с A или AAAA.' :
+                    address ? '' : 'Сверьте назначение записи с полной зоной.',
+                verify:'Повторно загрузите выгрузку и проверьте связь имени с адресом.'
+            });
+        }
+        // A local SAN only establishes a name on a certificate. No DNS, TCP or
+        // response details from another hostname should be copied to this site.
+        for (const cert of certificateNames) {
+            if (!hosts.has(cert.route) || !host(cert.name) || !Number.isFinite(Date.parse(cert.until))) continue;
+            const observedAt = review?.history?.[0]?.at || at;
+            const days = Math.floor((Date.parse(cert.until)-Date.parse(observedAt))/86400000);
+            const expiry = new Date(cert.until).toISOString().slice(0,10);
+            const duplicate = hosts.has(cert.name);
+            add(cert.name,'TLS',{
+                id:'san',scope:cert.route,title:'Имя в сертификате Router',
+                level:duplicate ? 'info' : !cert.valid ? 'unknown' : days<14 ? 'low' : 'info',
+                evidence:'Сертификат маршрута '+cert.route+' содержит '+cert.name+'. '+(cert.valid ?
+                    'Срок действия до '+expiry+'.' : 'На момент сверки сертификат вне срока действия.'),
+                fix:!duplicate && (!cert.valid || days<14) ? 'Уточните, используется ли этот сертификат, и проверьте его продление.' : '',
+                verify:'Запись SAN подтверждает только наличие имени в локальном сертификате.', at:observedAt
+            });
+        }
+        // Prefer the explicit zone supplied by the administrator. The server
+        // knows registrable domains for its routes and previous local reports.
+        const zones = unique(origins.filter(Boolean)).sort((a,b)=>a.length-b.length);
+        for (const site of domains.values()) {
+            const name=site.name;
+            const root = zones.find(z=>name===z || name.endsWith('.'+z)) ||
+                (Object.hasOwn(domainRoots,name) ? domainRoots[name] : '');
+            if (root && (name===root || name.endsWith('.'+root))) site.root=root;
+            if (site.routes.length || isIP(name) || !(zone.has(name) || site.checks.some(c=>c.id==='san' || c.id.startsWith('target.')))) continue;
+            // Lack of a Router rule can be intentional (e.g. a mail server).
+            add(name,'Router',{
+                id:'coverage',scope:'Карта',level:'info',title:'Покрытие мониторингом',
+                evidence:name.startsWith('*.') ? 'Шаблон DNS или сертификата. Конкретные имена по нему не создаются.' :
+                    'Нет отдельного маршрута Router. Штатный мониторинг сервиса для этого имени недоступен.',
+                fix:'', verify:'Сверьте назначение имени с DNS и правилами Router. Для почтовых и других внешних сервисов отсутствие маршрута может быть штатным.'
+            });
+        }
         return summarize(domains, checks);
     }
 
@@ -181,7 +231,7 @@
     }
 
     function snapshot(model, at) {
-        const sites = model.sites.map(({name, addresses, aliases, routes}) => ({name, addresses, aliases, routes}));
+        const sites = model.sites.map(({name, addresses, aliases, routes, root}) => ({name, addresses, aliases, routes, ...(root ? {root} : {})}));
         return {format:'router-inventory/1', at, sites, checks:model.checks};
     }
 
@@ -210,7 +260,9 @@
                     !['online','paused','down','pending'].includes(r.state) || typeof r.panel !== 'boolean') ||
                 site.addresses.some(a => !a || !canonical(a.ip) || !isIP(a.ip) || !optionalDate(a.at) ||
                     !optionalDate(a.checkedAt) || !['ingress','zone','report'].includes(a.kind))) invalid();
-            domains.set(site.name, {name:site.name, addresses:site.addresses, aliases:site.aliases, routes:site.routes, checks:[]});
+            if (site.root !== undefined && (!canonical(site.root) || isIP(site.root) || site.root.startsWith('*.') ||
+                (site.name!==site.root && !site.name.endsWith('.'+site.root)))) invalid();
+            domains.set(site.name, {name:site.name, addresses:site.addresses, aliases:site.aliases, routes:site.routes, checks:[],root:site.root});
         }
         for (const row of data.checks) {
             if (!row || !levels.includes(row.level) || !optionalDate(row.at) ||

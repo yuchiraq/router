@@ -35,7 +35,6 @@ var upgrader = websocket.Upgrader{
 // Handler holds all dependencies for the web panel
 type Handler struct {
 	ipDB        *inventory.IPDB
-	hostFile    string
 	store       *storage.RuleStore
 	adminStore  *storage.AdminStore
 	auth        *authState

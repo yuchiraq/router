@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 	"router/internal/diagnostics"
 	"router/internal/inventory"
 	"router/internal/storage"
@@ -126,6 +127,52 @@ func (d *Diagnostics) mapHistory() []mapHistory {
 	return result
 }
 
+func (h *Handler) cachedCertificateNames(now time.Time) []inventory.CertificateName {
+	var names []string
+	for _, rule := range h.store.All() {
+		raw := rule.Host
+		if host, _, err := net.SplitHostPort(raw); err == nil {
+			raw = host
+		}
+		if name := inventoryHost(raw); name != "" && net.ParseIP(name) == nil {
+			names = append(names, name)
+		}
+	}
+	return inventory.LocalCertificateNames("certs", names, now)
+}
+
+// Group known names by registrable domain with the local public suffix list.
+// A removed route must stop contributing names immediately, even between reviews.
+func (h *Handler) mapDomains(routes []mapRoute, jobs []mapHistory, now time.Time) (map[string]string, []inventory.CertificateName) {
+	roots := make(map[string]string)
+	add := func(name string) {
+		if name == "" || net.ParseIP(name) != nil {
+			return
+		}
+		if root, err := publicsuffix.EffectiveTLDPlusOne(strings.TrimPrefix(name, "*.")); err == nil {
+			roots[name] = root
+		}
+	}
+	available := map[string]bool{}
+	for _, route := range routes {
+		available[route.Host] = true
+		add(route.Host)
+	}
+	for _, job := range jobs {
+		add(inventoryHost(job.Report.Host))
+	}
+	names := []inventory.CertificateName{}
+	if snap := h.reviews.snapshot(); snap != nil && len(snap.History) > 0 && now.Sub(snap.History[0].At) < 2*reviewInterval {
+		for _, item := range snap.certificateNames {
+			if available[item.Route] {
+				add(item.Name)
+				names = append(names, item)
+			}
+		}
+	}
+	return roots, names
+}
+
 func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 	h.basicAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -182,6 +229,7 @@ func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 			addresses = append(addresses, job.Report.Addresses...)
 		}
 		data := map[string]any{"checkedAt": now, "routes": routes, "skipped": skipped, "jobs": jobs}
+		data["domainRoots"], data["certificateNames"] = h.mapDomains(routes, jobs, now)
 		h.attachInventory(data, addresses)
 		writeJSON(w, data)
 	}).ServeHTTP(w, r)

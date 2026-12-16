@@ -45,6 +45,11 @@ test('imports A/AAAA/CNAME with inherited names, both TTL orders and nested orig
         '_service TXT ("do not parse"\n "fake A 10.1.1.1")'
     ].join('\r\n');
     assert.deepEqual(parse(source), {
+        origin: 'example.org',
+        references: [
+            {name: 'example.org', type: 'CNAME', owner: 'www.example.org'},
+            {name: 'test.apps.example.org', type: 'CNAME', owner: 'cdn.apps.example.org'}
+        ],
         ignored: 4, records: [
             {name: 'example.org', type: 'A', value: '192.0.2.1'},
             {name: 'example.org', type: 'AAAA', value: '2001:db8::1'},
@@ -87,6 +92,69 @@ test('invalid exports fail atomically with line numbers, no quoted values or fil
 
 test('record and byte limits apply before displaying or expanding a zone', () => {
     assert.throws(() => parse('a.test. A 10.0.0.1\n'.repeat(5001)), /5 000/);
+    assert.throws(() => parse('@ MX 20 mail\n'.repeat(5001), 'example.org'), /5 000/);
     assert.throws(() => parse('ё'.repeat(1024 * 1024 + 1)), /2 МиБ/);
     assert.throws(() => parse('example.org. A 10.0.0.1\0'), /UTF-8/);
+});
+
+test('a zone containing only local MX, NS and SRV targets is useful without address records', () => {
+    const zone = parse([
+        '$ORIGIN Example.Co.UK.',
+        '@ IN MX 20 Mail',
+        '  300 IN mx 10 mail.EXAMPLE.co.uk.',
+        '  IN NS ns',
+        '$ORIGIN dev',
+        '  NS ns2',
+        '_chat._tcp IN SRV ( 1 4',
+        '  65535 node )'
+    ].join('\n'));
+    assert.deepEqual(zone, {
+        origin:'example.co.uk', records:[], ignored:1, references:[
+            {name:'mail.example.co.uk', type:'MX', owner:'example.co.uk'},
+            {name:'ns.example.co.uk', type:'NS', owner:'example.co.uk'},
+            {name:'ns2.dev.example.co.uk', type:'NS', owner:'example.co.uk'},
+            {name:'node.dev.example.co.uk', type:'SRV', owner:'_chat._tcp.dev.example.co.uk'}
+        ]
+    });
+});
+
+test('a reference never broadens the fixed boundary or resolves a wildcard', () => {
+    const zone = parse([
+        '@ MX 10 m',
+        '@ MX 0 .',
+        '@ NS ns.notexample.org.',
+        '@ NS ns.example.org.external.test.',
+        '@ NS *.example.org.',
+        '_chat._tcp SRV 0 0 0 .',
+        '@ CNAME edge.external.test.',
+        '$ORIGIN external.test.',
+        '@ MX 10 outside',
+        '@ NS ns.example.org.',
+        'alias CNAME dest.example.org.'
+    ].join('\n'), 'EXAMPLE.org.');
+    assert.equal(zone.origin, 'example.org');
+    assert.equal(zone.ignored, 7);
+    assert.deepEqual(zone.references, [{name:'m.example.org', type:'MX', owner:'example.org'}]);
+    assert.equal(zone.records.length, 2);
+    assert.equal(zone.records[0].value, 'edge.external.test');
+});
+
+test('unscoped exports do not assume authority over absolute targets', () => {
+    for (const directive of ['', '$ORIGIN .\n']) {
+        const zone = parse(directive + 'x.example.org. NS ns.example.org.\nx.example.org. CNAME y.example.org.');
+        assert.deepEqual(zone.references, []);
+        assert.equal(zone.origin, undefined);
+        assert.equal(zone.ignored, 1);
+    }
+    const local = parse('@ IN MX 0 Почта', 'пример.рф');
+    assert.equal(local.origin, 'xn--e1afmkfd.xn--p1ai');
+    assert.equal(local.references[0].name, normalizeHost('почта.пример.рф'));
+});
+
+test('service record parameters are bounded and parsing errors never repeat user data', () => {
+    for (const line of ['@ MX secret host', '@ MX 65536 m', '@ MX -1 mail', '@ NS ns secret',
+        '@ NS https://secret.example.org/', '@ SRV 0 1 65536 host', '@ SRV 1 2 host', '@ NS 192.0.2.1.']) {
+        assert.throws(() => parse('@ A 192.0.2.1\n'+line,'example.org'),
+            e => e.message.startsWith('Строка 2.') && !e.message.includes('secret'), line);
+    }
 });

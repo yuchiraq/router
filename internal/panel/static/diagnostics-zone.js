@@ -3,6 +3,8 @@
     'use strict';
     const maxBytes = 2 * 1024 * 1024;
     const maxRecords = 5000;
+    // Number of unsigned 16-bit fields before the target in each RDATA.
+    const targetFields = new Map([['NS', 0], ['MX', 1], ['SRV', 3]]);
     const ipv4 = value => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value) &&
         value.split('.').every(part => +part <= 255 && String(+part) === part);
 
@@ -19,8 +21,14 @@
                 return new URL('http://[' + host + ']/').hostname.slice(1, -1);
             }
             host = host.replace(/[。．｡]/g, '.').replace(/\.$/, '');
-            const ascii = new URL('http://' + host + '/').hostname;
-            if (ipv4(ascii)) return ascii === host ? ascii : '';
+            // Chromium can percent-encode a wildcard passed to URL. Treat
+            // the DNS wildcard as a separate label, outside IDNA conversion.
+            const wildcard=host.startsWith('*.');
+            const base=wildcard ? host.slice(2) : host;
+            if (!base || base.includes('*')) return '';
+            const normalized = new URL('http://' + base + '/').hostname;
+            if (ipv4(normalized)) return !wildcard && normalized === host ? normalized : '';
+            const ascii = (wildcard ? '*.' : '') + normalized;
             if (!ascii || ascii.length > 253) return '';
             const labels = ascii.split('.');
             return labels.every((label, index) =>
@@ -103,14 +111,19 @@
         }
         if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]/.test(text)) throw new Error('Нужен текстовый файл зоны в UTF-8.');
         let origin = zone.trim() ? domain(zone.trim(), '.', 1) : null;
+        // A later $ORIGIN changes relative names but cannot expand the
+        // imported zone. A root origin alone provides no ownership boundary.
+        let scope = origin;
+        const inside = name => scope && (name === scope || name.endsWith('.' + scope));
         let owner, ownerOrigin, ignored = 0, count = 0;
-        const records = [], seen = new Set();
+        const records = [], references = [], seen = new Set();
         for (const {line, inherited, fields} of entries(text.replace(/^\uFEFF/, ''))) {
             const directive = fields[0].toUpperCase();
             if (directive.startsWith('$')) {
                 if (directive === '$TTL' && fields.length === 2 && ttl(fields[1])) continue;
                 if (directive === '$ORIGIN' && fields.length === 2) {
                     origin = fields[1] === '.' ? '.' : domain(fields[1], origin, line);
+                    if (!scope && origin !== '.') scope = origin;
                     continue;
                 }
                 fail(line, 'Допустимы только корректные директивы $ORIGIN и $TTL.');
@@ -130,17 +143,32 @@
             if (!type || pos >= fields.length || !/^[A-Z][A-Z0-9-]*$/.test(type) || ['IN', 'CH', 'HS'].includes(type)) {
                 fail(line, 'Проверьте имя, TTL, тип и значение записи.');
             }
-            if (!['A', 'AAAA', 'CNAME'].includes(type)) {
+            const service = targetFields.has(type);
+            if (!service && !['A', 'AAAA', 'CNAME'].includes(type)) {
                 ignored++;
                 continue;
             }
-            if (++count > maxRecords) throw new Error('В файле больше 5 000 записей A, AAAA и CNAME. Разделите зону.');
+            if (++count > maxRecords) throw new Error('В файле больше 5 000 записей A, AAAA, CNAME, MX, NS и SRV. Разделите зону.');
+            if (service) {
+                if (!scope) { ignored++; continue; }
+                const end = pos + targetFields.get(type);
+                if (fields.length !== end + 1 || fields.slice(pos, end).some(n => !/^\d{1,5}$/.test(n) || +n > 65535)) {
+                    fail(line, 'Проверьте параметры записи ' + type + '.');
+                }
+                pos = end;
+                // Null MX and unavailable SRV explicitly have no host.
+                if (fields[pos] === '.') { ignored++; continue; }
+            }
             const name = domain(owner, ownerOrigin, line, true);
             const raw = fields[pos];
             if (pos + 1 !== fields.length) fail(line, 'Укажите одно значение для ' + type + '.');
             let value;
-            if (type === 'CNAME') {
-                value = domain(raw, origin, line);
+            if (service || type === 'CNAME') {
+                value = domain(raw, origin, line, service);
+                if (service && (!inside(name) || !inside(value) || value.startsWith('*.'))) {
+                    ignored++;
+                    continue;
+                }
             } else if (type === 'A') {
                 if (!ipv4(raw)) fail(line, 'Некорректный адрес IPv4.');
                 value = raw;
@@ -154,10 +182,13 @@
                 continue;
             }
             seen.add(key);
-            records.push({name, type, value});
+            if (!service) records.push({name, type, value});
+            if (service || (type === 'CNAME' && inside(name) && inside(value))) {
+                references.push({name:value, type, owner:name});
+            }
         }
-        if (!records.length) throw new Error('Файл не содержит записей A, AAAA или CNAME.');
-        return {records, ignored};
+        if (!records.length && !references.length) throw new Error('Файл не содержит записей A, AAAA, CNAME или внутренних целей MX, NS, SRV.');
+        return {records, ignored, references, ...(scope ? {origin:scope} : {})};
     }
 
     globalThis.RouterZone = Object.freeze({parse, normalizeHost});

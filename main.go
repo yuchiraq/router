@@ -124,7 +124,7 @@ func main() {
 		panelMux := http.NewServeMux()
 		panelHandler := panel.NewHandler(store, adminStore, stats, broadcaster, ipReputation, backupStore, notifyStore, gptStore, gptClient, notifier)
 		panelHandler.SetDiskMonitor(diskMonitor)
-		panelHandler.SetInventory(ipDB, "/run/router-inventory/services.json")
+		panelHandler.SetIPDatabase(ipDB)
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 		panelHandler.SetPasskeys(passkeys)
 

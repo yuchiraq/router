@@ -10,12 +10,14 @@
     <link rel="stylesheet" href="/static/diagnostics.css?v=3">
     <script src="/static/panel.js?v=5" defer></script>
     <script src="/static/design.js?v=5" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-map.css?v=3">
-    <script src="/static/diagnostics-zone.js?v=1" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-map.css?v=4">
+    <script src="/static/diagnostics-zone.js?v=2" defer></script>
     <script src="/static/diagnostics-import.js?v=1" defer></script>
-    <script src="/static/diagnostics-model.js?v=2" defer></script>
-    <script src="/static/diagnostics-assets.js?v=1" defer></script>
-    <script src="/static/diagnostics-map.js?v=3" defer></script>
+    <script src="/static/diagnostics-model.js?v=3" defer></script>
+    <script src="/static/diagnostics-assets.js?v=2" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
+    <script src="/static/diagnostics-domains.js?v=1" defer></script>
+    <script src="/static/diagnostics-map.js?v=4" defer></script>
     <script src="/static/diagnostics.js?v=3" defer></script>
 </head>
 <body>
@@ -50,7 +52,7 @@
         </div>
         <details id="review-history">
             <summary>История и состав проверки</summary>
-            <p class="audit-muted">Раз в 15 минут Router сверяет ресурсы панели со сборкой, права файлов, сведения о зависимостях, доступ без сессии, настройки и локальные сертификаты. Для HTML внутренних сервисов используются уже полученные ответы штатного мониторинга. Дополнительных соединений с сайтами нет.</p>
+            <p class="audit-muted">Раз в 15 минут Router сверяет ресурсы панели со сборкой, права файлов, сведения о зависимостях, доступ без сессии, настройки и локальные сертификаты. Имена в сертификатах дополняют дерево поддоменов. Для HTML внутренних сервисов используются уже полученные ответы штатного мониторинга. Дополнительных соединений с сайтами нет.</p>
             <p class="audit-muted" id="review-changes"></p>
             <div id="review-chart" aria-hidden="true"></div>
             <div class="diagnostics-table-scroll" id="review-log" hidden>
@@ -68,6 +70,28 @@
     <p class="audit-alert" id="audit-error" role="alert" hidden></p>
     <section id="audit-map" role="tabpanel" aria-labelledby="tab-map">
         <div class="audit-counts" id="audit-counts"></div>
+        <div class="audit-bar domain-viewbar">
+            <div class="domain-switch" role="group" aria-label="Вид карты">
+                <button type="button" id="map-links" aria-pressed="true">Связи</button>
+                <button type="button" id="map-domains" aria-pressed="false">Поддомены</button>
+                <button type="button" id="map-format" aria-pressed="false">Список</button>
+            </div>
+            <button type="button" class="audit-link" id="domain-back" hidden>← К дереву доменов</button>
+            <button type="button" class="audit-link" id="map-import">Добавить DNS-зону</button>
+        </div>
+        <div id="domains-head" hidden>
+            <form id="domain-form" class="audit-bar">
+                <label for="domain-root">Корневой домен</label>
+                <input id="domain-root" type="text" list="domain-suggestions" class="form-control" autocomplete="off" spellcheck="false" maxlength="253" placeholder="example.org">
+                <datalist id="domain-suggestions"></datalist>
+                <button type="submit" class="btn">Показать</button>
+            </form>
+            <div class="audit-actions" id="domain-zones"></div>
+            <div class="audit-bar">
+                <p class="audit-muted" id="domain-hint" role="status"></p>
+                <button class="audit-link" type="button" id="domain-checks">Результаты всей ветви</button>
+            </div>
+        </div>
         <div class="audit-tools">
             <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
                 <input class="form-control" id="map-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="512" placeholder="IP, домен или сервис" aria-label="Поиск по IP, домену или сервису">
@@ -77,7 +101,17 @@
                 <option value="no-route">Без маршрута</option><option value="no-ip">Без адреса</option>
             </select>
             <button type="button" class="btn btn-secondary" id="map-reset" hidden>Сбросить</button>
-            <button type="button" class="btn btn-secondary" id="map-format">Списком</button>
+        </div>
+        <div id="domain-panel" hidden>
+            <div class="domain-main">
+                <div id="domain-outline">
+                    <div class="audit-bar domain-title"><strong>Дерево имён</strong><button class="audit-link" id="domain-expand" type="button">Свернуть ветви</button></div>
+                    <div id="domain-nodes"></div>
+                    <div id="domain-pager" class="audit-pager"></div>
+                </div>
+                <aside id="domain-card" aria-label="Данные выбранного домена"></aside>
+            </div>
+            <p class="audit-muted">Источник имён — маршруты, локальные сертификаты, DNS-зоны и история Router. Открытие ветви не отправляет запросов на сайты. Шаблоны со звёздочкой показаны отдельно от подтверждённых имён.</p>
         </div>
         <div class="map-frame" id="map-frame">
             <div class="map-viewport" id="map-viewport">
@@ -88,7 +122,6 @@
         </div>
         <div class="audit-caption">
             <p class="audit-muted">Поиск по данным Router и вашим файлам. Адрес приёма соединений может отличаться от DNS из-за NAT или CDN. Общий IP не подтверждает общего владельца.</p>
-            <button type="button" class="audit-link" id="map-import">Добавить DNS-зону</button>
         </div>
         <div id="map-detail"></div>
     </section>
@@ -121,8 +154,8 @@
                 <input type="file" id="host-file" accept=".json,application/json" hidden multiple>
                 <button class="btn btn-secondary" type="button" id="host-add">Добавить отчёт Linux</button>
             </div>
-            <p class="audit-muted">Сборщик Router каждые 10 минут сверяет локальные TCP-порты с процессами и установленными пакетами. Доступность из интернета по этим данным определить нельзя.</p>
-            <p class="audit-muted">Для другого сервера Debian или Ubuntu загрузите JSON от router-inventory. Файлы остаются в этой вкладке. Для сопоставления с портами подходят отчёты не старше 30 минут.</p>
+            <p class="audit-muted">Каждые 15 минут Router во время самопроверки читает версию своей ОС и список серверных пакетов из локальной базы Linux. Установленный пакет сам по себе не подтверждает открытый порт.</p>
+            <p class="audit-muted">Можно открыть ранее подготовленные отчёты Linux в формате JSON. Файлы остаются в этой вкладке. Привязка к порту показывается только при явном совпадении IP и порта в отчёте не старше 30 минут.</p>
         </div>
         <div class="audit-tools">
             <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
@@ -143,7 +176,7 @@
             <p class="audit-muted">Файлы разбираются только в этой вкладке. После перезагрузки страницы нужно загрузить их снова. Снимок содержит внутренние адреса, храните его в закрытом месте.</p>
         </div>
         <div class="audit-data-row">
-            <div><h3>DNS-зона</h3><p class="audit-muted">Выгрузка BIND с A, AAAA и CNAME до 2 МБ. Укажите домен для относительных имён, если в файле нет $ORIGIN. Выберите все нужные файлы сразу. Новая загрузка заменит предыдущую зону.</p></div>
+            <div><h3>DNS-зона</h3><p class="audit-muted">Выгрузка BIND до 2 МБ. Учитываются A, AAAA, CNAME и внутренние цели записей MX, NS и SRV. Укажите домен для относительных имён, если в файле нет $ORIGIN. Выберите все нужные файлы сразу. Новая загрузка заменит предыдущую зону.</p></div>
             <div>
                 <label class="field">Домен зоны<input type="text" class="form-control" id="zone-origin" spellcheck="false" autocapitalize="none" placeholder="example.org" maxlength="253"></label>
                 <div class="audit-actions">

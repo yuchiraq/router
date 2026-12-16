@@ -31,7 +31,7 @@
         return book[ip] || extra[ip];
     };
     function parse(host,source) {
-        const check = valid => { if (!valid) throw new Error('Проверьте формат отчёта router-inventory и время сбора.'); };
+        const check = valid => { if (!valid) throw new Error('Проверьте формат отчёта Linux и время сбора.'); };
         const text = (value,max=256) => typeof value === 'string' && value.length <= max && !/[\p{C}]/u.test(value);
         check(host?.version===1 && typeof host.at==='string' && Number.isFinite(Date.parse(host.at)) && Date.parse(host.at) <= Date.now()+60000);
         check(text(host.os) && text(host.kernel,128) && Array.isArray(host.packages) && host.packages.length<=256 &&
@@ -56,7 +56,7 @@
             if (!bindings.has(key)) bindings.set(key,p);
             else if (bindings.get(key)!==p) bindings.set(key,null);
         }
-        return {source,at:host.at,os:host.os,kernel:host.kernel,addresses,bindings,packages:[...packages.values()]};
+        return {source,at:host.at,os:host.os,kernel:host.kernel,addresses,bindings,packages:[...packages.values()],packagesUnavailable:host.packagesUnavailable===true};
     }
     function owner(raw) {
         const ip = normalize(raw);
@@ -101,7 +101,7 @@
         list.replaceChildren();
         const all=hosts();
         let total=0,updates=0;
-        if (!active) list.append(node('p','Нет свежих данных локального сборщика. Проверьте router-inventory.timer.','audit-muted host-empty'));
+        if (!active) list.append(node('p','Нет свежих данных сервера. Дождитесь самопроверки или запустите её на вкладке «Карта».','audit-muted host-empty'));
         for (const h of all) {
             const group=node('section',null,'host-server');
             const head=node('div',null,'audit-bar');
@@ -115,6 +115,7 @@
                 head.append(remove);
             }
             group.append(head);
+            if (h.packagesUnavailable) group.append(node('p','Локальная база пакетов dpkg недоступна.','audit-muted'));
             if (!fresh(h)) group.append(node('p','Архивный отчёт. Для сопоставления с портами нужен свежий снимок.','asset-update'));
             const shown = new Set();
             for (const ip of h.addresses) {

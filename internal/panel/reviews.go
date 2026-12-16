@@ -39,19 +39,23 @@ type reviewTotals struct {
 	Comparable bool      `json:"comparable"`
 }
 type reviewSnapshot struct {
-	Rows      []reviewRow    `json:"rows"`
-	History   []reviewTotals `json:"history"`
-	SaveError bool           `json:"saveError"`
+	certificateNames []inventory.CertificateName // only the scoped map exposes these entries
+	host             *inventory.HostInventory    // only returned with the authenticated map and network views
+	Rows             []reviewRow                 `json:"rows"`
+	History          []reviewTotals              `json:"history"`
+	SaveError        bool                        `json:"saveError"`
 }
 
 // Published snapshots are immutable. Never hold the readers' mutex during I/O.
 type reviewMonitor struct {
-	running     sync.Mutex
-	mu          sync.RWMutex
-	last        *reviewSnapshot
-	collect     func(time.Time) []reviewRow
-	historyFile string
-	lastManual  time.Time
+	collectNames func(time.Time) []inventory.CertificateName
+	running      sync.Mutex
+	mu           sync.RWMutex
+	last         *reviewSnapshot
+	collect      func(time.Time) []reviewRow
+	collectHost  func(time.Time) *inventory.HostInventory
+	historyFile  string
+	lastManual   time.Time
 }
 
 func (m *reviewMonitor) snapshot() *reviewSnapshot {
@@ -63,9 +67,19 @@ func (m *reviewMonitor) snapshot() *reviewSnapshot {
 	return m.last
 }
 
+func (m *reviewMonitor) localHost(now time.Time) *inventory.HostInventory {
+	s := m.snapshot()
+	if s == nil || s.host == nil || now.Sub(s.host.At) > 2*reviewInterval || s.host.At.After(now.Add(time.Minute)) {
+		return nil
+	}
+	return s.host
+}
+
 func (h *Handler) StartReviews(ctx context.Context, panel *http.Server, dependencySums string) {
 	m := &reviewMonitor{historyFile: "diagnostics-history.json",
-		collect: func(now time.Time) []reviewRow { return h.collectReview(panel, now, dependencySums) }}
+		collectNames: h.cachedCertificateNames,
+		collectHost:  func(now time.Time) *inventory.HostInventory { return inventory.LocalHost(ctx, now) },
+		collect:      func(now time.Time) []reviewRow { return h.collectReview(panel, now, dependencySums) }}
 	h.reviews = m
 	go func() {
 		// Give the existing health monitor time to collect its first samples.
@@ -217,6 +231,12 @@ func (m *reviewMonitor) run(manual bool) bool {
 	rows := m.collect(now)
 	totals := summarizeReview(rows, old, now, manual)
 	next := &reviewSnapshot{Rows: rows, History: []reviewTotals{totals}}
+	if m.collectNames != nil {
+		next.certificateNames = m.collectNames(now)
+	}
+	if m.collectHost != nil {
+		next.host = m.collectHost(now)
+	}
 	var history []reviewTotals
 	if old != nil {
 		history = old.History

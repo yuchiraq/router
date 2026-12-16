@@ -17,9 +17,8 @@ type addressDetails struct {
 	Match *storage.IPMatch `json:"match,omitempty"`
 }
 
-func (h *Handler) SetInventory(db *inventory.IPDB, hostFile string) {
+func (h *Handler) SetIPDatabase(db *inventory.IPDB) {
 	h.ipDB = db
-	h.hostFile = hostFile
 }
 
 // Read-only joins against local data, including IPs an administrator explicitly
@@ -46,12 +45,10 @@ func (h *Handler) addressBook(addresses []string) map[string]addressDetails {
 }
 
 func (h *Handler) attachInventory(data map[string]any, addresses []string) {
-	host, err := inventory.ReadHost(h.hostFile, time.Now())
-	if err == nil {
+	// GETs only read the most recent review. Package queries never run here.
+	host := h.reviews.localHost(time.Now())
+	if host != nil {
 		addresses = append(addresses, host.Addresses...)
-		for _, l := range host.Listeners {
-			addresses = append(addresses, l.IP)
-		}
 	}
 	data["host"] = host
 	data["addressBook"] = h.addressBook(addresses)
