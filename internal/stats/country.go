@@ -1,125 +1,41 @@
 package stats
 
 import (
-	"encoding/json"
 	"net"
 	"net/http"
 	"sort"
 	"strings"
-	"sync"
-	"time"
+	"sync/atomic"
 
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
+	"router/internal/inventory"
 )
 
 const unknownCountryCode = "UN"
 
-var (
-	countryHTTPClient = &http.Client{Timeout: 400 * time.Millisecond}
-	countryCache      = &ipCountryCache{items: make(map[string]cachedCountry)}
-)
+var countryDB atomic.Pointer[inventory.IPDB]
 
-type cachedCountry struct {
-	code      string
-	expiresAt time.Time
-}
+func SetIPDatabase(db *inventory.IPDB) { countryDB.Store(db) }
 
-type ipCountryCache struct {
-	mu    sync.RWMutex
-	items map[string]cachedCountry
-}
-
-func (c *ipCountryCache) get(ip string) (string, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	entry, ok := c.items[ip]
-	if !ok || time.Now().After(entry.expiresAt) {
-		return "", false
-	}
-	return entry.code, true
-}
-
-func (c *ipCountryCache) set(ip, code string, ttl time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.items[ip] = cachedCountry{code: code, expiresAt: time.Now().Add(ttl)}
-}
-
-// CountryFromIP resolves country code by raw IP string.
+// Neither requests nor SSH activity should trigger third-party IP queries.
 func CountryFromIP(ip string) string {
-	parsed := net.ParseIP(strings.TrimSpace(ip))
-	if parsed == nil {
-		return unknownCountryCode
-	}
-	if isLocalIP(parsed) {
+	info := countryDB.Load().Lookup(ip)
+	if info.Kind == "local" {
 		return "LOCAL"
 	}
-
-	ipText := parsed.String()
-	if cached, ok := countryCache.get(ipText); ok {
-		return cached
-	}
-
-	code := lookupCountryByIP(ipText)
-	countryCache.set(ipText, code, 24*time.Hour)
-	return code
+	return NormalizeCountry(info.CountryCode)
 }
 
-// CountryFromRequest resolves request country by headers and client IP.
 func CountryFromRequest(r *http.Request) string {
 	if r == nil {
 		return unknownCountryCode
 	}
-
 	if code := countryFromHeaders(r); code != "" {
 		return NormalizeCountry(code)
 	}
-
-	ip := clientIP(r)
-	if ip == nil {
-		return unknownCountryCode
-	}
-	if isLocalIP(ip) {
-		return "LOCAL"
-	}
-
-	ipText := ip.String()
-	if cached, ok := countryCache.get(ipText); ok {
-		return cached
-	}
-
-	code := lookupCountryByIP(ipText)
-	countryCache.set(ipText, code, 24*time.Hour)
-	return code
+	return CountryFromIP(clientIP(r).String())
 }
-
-func lookupCountryByIP(ip string) string {
-	// Simple external lookup. If unavailable, keep Unknown.
-	url := "https://ipwho.is/" + ip
-	resp, err := countryHTTPClient.Get(url)
-	if err != nil {
-		return unknownCountryCode
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return unknownCountryCode
-	}
-
-	var payload struct {
-		Success     bool   `json:"success"`
-		CountryCode string `json:"country_code"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return unknownCountryCode
-	}
-	if !payload.Success {
-		return unknownCountryCode
-	}
-	return NormalizeCountry(payload.CountryCode)
-}
-
 func countryFromHeaders(r *http.Request) string {
 	for _, header := range []string{"CF-IPCountry", "X-Country-Code", "X-Country"} {
 		value := strings.TrimSpace(r.Header.Get(header))
@@ -154,10 +70,6 @@ func clientIP(r *http.Request) net.IP {
 	}
 
 	return net.ParseIP(strings.TrimSpace(r.RemoteAddr))
-}
-
-func isLocalIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalMulticast() || ip.IsLinkLocalUnicast()
 }
 
 // NormalizeCountry normalizes country code for storage.

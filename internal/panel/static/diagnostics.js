@@ -17,6 +17,13 @@
     let busy = false;
     let expired = false;
     let rendered;
+    const assets=RouterAssets;
+    function appendIP(cell, ip) {
+        const info=data.addressBook?.[ip], note=assets.warning(info);
+        const description=[assets.describe(info),assets.os(ip)].filter(Boolean).join(' · ');
+        if (description) cell.append(element('div',description,'asset-meta'));
+        if (note) cell.append(element('div',note,'ip-warning'));
+    }
 
     function element(tag, text, className) {
         const el = document.createElement(tag);
@@ -35,7 +42,7 @@
         cancel.hidden = !job || !['running','stopping'].includes(job.state);
         cancel.disabled = busy || job?.state === 'stopping';
         status.textContent = active() ? 'Проверка идёт на сервере. Можно перейти в другой раздел.' : data.retryIn ? `Повторная проверка через ${data.retryIn} с` : '';
-        const key = JSON.stringify([data.jobs,job?.id,onlyOpen.checked]);
+        const key = JSON.stringify([data.jobs,job?.id,onlyOpen.checked,data.addressBook,data.host]);
         if (key === rendered) return;
         rendered = key;
         history.replaceChildren();
@@ -58,12 +65,18 @@
         web.replaceChildren();
         const result = job.report;
         if (result) {
-            addresses.append(element('dt','DNS / адреса'), element('dd',result.addresses.join(', ')), element('dt','Проверены'), element('dd',result.testedAddresses.join(', ')));
+            for (const ip of result.addresses) {
+                const addr=element('dd',ip);
+                appendIP(addr,ip);
+                if (!assets.os(ip)) addr.append(element('div','ОС неизвестна','asset-meta'));
+                addresses.append(element('dt',result.testedAddresses.includes(ip) ? 'Проверен' : 'Адрес DNS'),addr);
+            }
             for (const item of result.web) {
                 const detail = element('details', undefined, 'diagnostics-web'); detail.dataset.key = `${job.id}:${item.url}:${item.ip}`;
                 detail.open = openDetails.has(detail.dataset.key) || result.web.length === 1;
                 const summary = element('summary'); summary.append(element('span',item.url), element('span',item.status ? `HTTP ${item.status}` : 'Нет ответа'));
                 detail.append(summary,element('p',`IP: ${item.ip}${item.redirect ? ` · Переход: ${item.redirect}` : ''}`,'diagnostics-web-meta'));
+                appendIP(detail,item.ip);
                 if (item.certificate) {
                     const cert = item.certificate;
                     detail.append(element('p',[cert.protocol, cert.notAfter && !cert.notAfter.startsWith('0001') ? `Сертификат до ${time.format(new Date(cert.notAfter))}` : '', cert.issuer].filter(Boolean).join(' · '),'diagnostics-web-meta'));
@@ -84,22 +97,38 @@
         }
         const ports = result?.ports || [];
         document.getElementById('diagnostics-port-results').hidden = !ports.length;
-        document.getElementById('diagnostics-port-summary').textContent = `Открыто ${ports.filter(port=>port.state==='open').length} из ${ports.length} проверенных соединений. Названия сервисов предполагаются по номеру порта.`;
+        document.getElementById('diagnostics-port-summary').textContent = `Открыто ${ports.filter(port=>port.state==='open').length} из ${ports.length} проверенных соединений. Версии берутся из инвентаризации за последние 30 минут при точном совпадении IP и порта.`;
         const rows = document.getElementById('diagnostics-port-rows'); rows.replaceChildren();
         const filtered = ports.filter(port=>!onlyOpen.checked || port.state==='open');
         for (const port of filtered) {
             const row = element('tr'); row.dataset.state = port.state;
-            for (const cell of [port.ip,port.number,port.service || '—',portStates[port.state] || port.state,`${port.latencyMS} мс`]) row.append(element('td',cell));
+            const ip=element('td',port.ip);
+            appendIP(ip,port.ip);
+            const app=element('td'), update=element('td');
+            const p=port.state==='open' && assets.software(port.ip,port.number);
+            if (p) {
+                app.append(element('strong',p.product+' '+p.installed),element('div',p.source,'asset-meta'));
+                if (p.replaced) app.append(element('div','Установленный пакет. Версия работающего процесса неизвестна.','asset-update'));
+                const label=p.status==='update' ? 'Доступно обновление' : p.status==='current' ? 'Совпадает с APT' : 'Без сравнения';
+                update.append(element('strong',label,'asset-'+p.status),element('div',p.difference,'asset-meta'));
+            } else {
+                app.textContent=port.service ? port.service+' · по номеру порта' : '—';
+                if (port.state==='open') app.append(element('div','Версия неизвестна','asset-meta'));
+                update.textContent=port.state==='open' ? 'Нет данных' : '—';
+            }
+            row.append(ip,element('td',port.number),app,update,element('td',portStates[port.state] || port.state),element('td',port.latencyMS+' мс'));
             rows.append(row);
         }
-        if (!filtered.length) { const row = element('tr'); const cell = element('td','Открытых портов в проверенном списке не найдено');cell.colSpan=5;row.append(cell);rows.append(row); }
+        if (!filtered.length) { const row = element('tr'); const cell = element('td','Открытых портов в проверенном списке не найдено');cell.colSpan=6;row.append(cell);rows.append(row); }
     }
 
     async function request(url, options) {
         const response = await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),...options,headers:{Accept:'application/json','X-Router-Request':'1',...options?.headers}});
         if (response.status === 401) { expired = true; throw new Error('Сеанс завершён. Войдите в панель снова.'); }
         if (!response.ok) throw new Error((await response.text()).trim());
-        return response.json();
+        const responseData=await response.json();
+        assets.setHost(responseData.host);
+        return responseData;
     }
     function schedule() {
         clearTimeout(timer);
@@ -131,6 +160,7 @@
         finally{busy=false;schedule();}
     };
     onlyOpen.onchange=render;
+    window.addEventListener('router-inventory-changed',()=>{rendered=undefined;if (!section.hidden) render();});
     download.onclick=()=>{
         const job=selectedJob();if(!job?.report)return;
         const url=URL.createObjectURL(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}));

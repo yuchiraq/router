@@ -19,6 +19,18 @@
         .dashboard-widget { position:absolute; margin:0; min-width:260px; min-height:220px; display:flex; flex-direction:column; }
         .dashboard-widget .card-header { cursor:grab; user-select:none; display:flex; align-items:center; gap:10px; }
         .dashboard-widget .card-body { flex:1; min-height:0; overflow:auto; }
+        #suspicious-table .disk-main, #auto-banned-table .disk-main { flex-basis:190px; }
+        .network-label { color:var(--text-secondary); font-size:.8125rem; overflow-wrap:anywhere; }
+        .ip-match { display:block; font-family:var(--font-sans); font-weight:600; color:var(--accent-amber); }
+        [data-widget-id="ssh"] .card-body { container-type:inline-size; }
+        .ssh-table-head,.ssh-row { grid-template-columns:1.5fr 1.6fr 88px 70px 1fr; }
+        @container (max-width:580px) {
+            .ssh-table-head { display:none; }
+            .ssh-row { min-width:0; grid-template-columns:auto 1fr; gap:4px 10px; }
+            .ssh-ip,.ssh-country,.ssh-device { grid-column:1/-1; }
+            .ssh-ip { font-size:.875rem; }
+            .ssh-device { color:var(--text-secondary); }
+        }
         .widget-handle { color:var(--text-secondary); font-size:18px; line-height:1; }
         .dashboard-widget.dragging { opacity:0.88; z-index:50; box-shadow:0 10px 30px rgba(0,0,0,.35); }
         .widget-resizer { position:absolute; right:8px; bottom:8px; width:16px; height:16px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 0 40%, var(--accent-blue) 40% 55%, transparent 55% 70%, var(--accent-blue) 70% 85%, transparent 85% 100%); }
@@ -98,7 +110,7 @@
             </div>
             <div class="card dashboard-widget" data-widget-id="ssh" style="left:0px;top:340px;width:760px;height:340px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>Подключения SSH</span></div>
-                <div class="card-body"><div class="ssh-current" id="ssh-current">Активных подключений: 0</div><div class="ssh-table ssh-table-head"><div>IP</div><div>Страна</div><div>Дата</div><div>Время</div><div>Устройство</div></div><div class="ssh-table" id="ssh-table"></div></div><div class="widget-resizer" title="Изменить размер"></div>
+                <div class="card-body"><div class="ssh-current" id="ssh-current">Активных подключений: 0</div><div class="ssh-table ssh-table-head"><div>IP</div><div>Страна и сеть</div><div>Дата</div><div>Время</div><div>Устройство</div></div><div class="ssh-table" id="ssh-table"></div></div><div class="widget-resizer" title="Изменить размер"></div>
             </div>
             <div class="card dashboard-widget" data-widget-id="countries" style="left:780px;top:340px;width:380px;height:340px;">
                 <div class="card-header"><span class="widget-handle">⋮⋮</span><span>География запросов</span></div>
@@ -118,7 +130,8 @@
             </div>
         </section>
 
-        <script src="/static/stats.js" defer></script>
+        <p class="network-label">Для публичных IP указан оператор сети. <a href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a></p>
+        <script src="/static/stats.js?v=2" defer></script>
     </main>
 </body>
 </html>

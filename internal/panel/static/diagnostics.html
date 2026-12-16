@@ -7,15 +7,16 @@
     <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/design.css?v=5">
-    <link rel="stylesheet" href="/static/diagnostics.css?v=2">
+    <link rel="stylesheet" href="/static/diagnostics.css?v=3">
     <script src="/static/panel.js?v=5" defer></script>
     <script src="/static/design.js?v=5" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-map.css?v=2">
+    <link rel="stylesheet" href="/static/diagnostics-map.css?v=3">
     <script src="/static/diagnostics-zone.js?v=1" defer></script>
     <script src="/static/diagnostics-import.js?v=1" defer></script>
     <script src="/static/diagnostics-model.js?v=2" defer></script>
-    <script src="/static/diagnostics-map.js?v=2" defer></script>
-    <script src="/static/diagnostics.js?v=2" defer></script>
+    <script src="/static/diagnostics-assets.js?v=1" defer></script>
+    <script src="/static/diagnostics-map.js?v=3" defer></script>
+    <script src="/static/diagnostics.js?v=3" defer></script>
 </head>
 <body>
 <nav class="nav"><div class="nav-container"><a href="/account" class="nav-logo">Router by Qoncept</a><div class="nav-links"><a href="/">Маршруты</a><a href="/stats">Обзор</a><a href="/diagnostics" class="active">Диагностика</a><a href="/account">Аккаунт</a></div></div></nav>
@@ -31,6 +32,7 @@
         <div class="fluid-tabs" id="audit-modes" role="tablist" aria-label="Раздел диагностики">
             <button type="button" id="tab-map" role="tab" aria-controls="audit-map" aria-selected="true">Карта</button>
             <button type="button" id="tab-fixes" role="tab" aria-controls="audit-fixes" aria-selected="false" tabindex="-1">Исправления</button>
+            <button type="button" id="tab-hosts" role="tab" aria-controls="audit-hosts" aria-selected="false" tabindex="-1">Серверы</button>
             <button type="button" id="tab-data" role="tab" aria-controls="audit-data" aria-selected="false" tabindex="-1">Данные</button>
             <button type="button" id="tab-network" role="tab" aria-controls="audit-network" aria-selected="false" tabindex="-1">Сеть</button>
         </div>
@@ -71,7 +73,7 @@
                 <input class="form-control" id="map-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="512" placeholder="IP, домен или сервис" aria-label="Поиск по IP, домену или сервису">
             </label>
             <select id="map-filter" class="form-control" aria-label="Отбор доменов">
-                <option value="all">Все домены</option><option value="issues">Есть замечания</option><option value="observed">Был трафик</option>
+                <option value="all">Все домены</option><option value="flagged">IP есть в журнале</option><option value="issues">Есть замечания</option><option value="observed">Был трафик</option>
                 <option value="no-route">Без маршрута</option><option value="no-ip">Без адреса</option>
             </select>
             <button type="button" class="btn btn-secondary" id="map-reset" hidden>Сбросить</button>
@@ -111,6 +113,28 @@
         <p id="fix-totals" class="audit-muted" role="status"></p>
         <div id="fix-results"></div>
         <div class="audit-pager" id="fix-pager"></div>
+    </section>
+    <section id="audit-hosts" role="tabpanel" aria-labelledby="tab-hosts" hidden>
+        <div class="audit-section">
+            <div class="audit-bar">
+                <h2>Серверы и версии</h2>
+                <input type="file" id="host-file" accept=".json,application/json" hidden multiple>
+                <button class="btn btn-secondary" type="button" id="host-add">Добавить отчёт Linux</button>
+            </div>
+            <p class="audit-muted">Сборщик Router каждые 10 минут сверяет локальные TCP-порты с процессами и установленными пакетами. Доступность из интернета по этим данным определить нельзя.</p>
+            <p class="audit-muted">Для другого сервера Debian или Ubuntu загрузите JSON от router-inventory. Файлы остаются в этой вкладке. Для сопоставления с портами подходят отчёты не старше 30 минут.</p>
+        </div>
+        <div class="audit-tools">
+            <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
+                <input id="host-query" class="form-control" type="search" aria-label="Найти пакет, IP или порт" placeholder="Пакет, версия, IP или порт" maxlength="160" spellcheck="false">
+            </label>
+            <select class="form-control" id="host-filter" aria-label="Фильтр пакетов">
+                <option value="all">Все пакеты</option><option value="update">Доступно обновление</option><option value="bound">Слушают TCP</option><option value="unknown">Без сравнения</option>
+            </select>
+        </div>
+        <p id="host-status" class="audit-muted" role="status"></p>
+        <div id="host-list"></div>
+        <p class="audit-muted">Версия сравнивается с кандидатом из локальных индексов APT на момент сбора. Разница чисел в версиях не означает количество пропущенных обновлений. После обновления пакета может потребоваться перезапуск службы.</p>
     </section>
     <section id="audit-data" role="tabpanel" aria-labelledby="tab-data" hidden>
         <div class="audit-section">
@@ -174,13 +198,18 @@
             <div id="diagnostics-port-results" hidden>
                 <div class="diagnostics-section-heading"><h3>TCP-порты</h3><label class="diagnostics-filter"><input type="checkbox" id="diagnostics-only-open" checked> Только открытые</label></div>
                 <p id="diagnostics-port-summary"></p>
-                <div class="diagnostics-table-scroll"><table class="diagnostics-table"><thead><tr><th scope="col">IP</th><th scope="col">Порт</th><th scope="col">Обычно используется для</th><th scope="col">Состояние</th><th scope="col">Отклик</th></tr></thead><tbody id="diagnostics-port-rows"></tbody></table></div>
+                <div class="diagnostics-table-scroll"><table class="diagnostics-table"><thead><tr><th scope="col">IP</th><th scope="col">Порт</th><th scope="col">Сервис и версия</th><th scope="col">Обновление</th><th scope="col">Состояние</th><th scope="col">Отклик</th></tr></thead><tbody id="diagnostics-port-rows"></tbody></table></div>
             </div>
         </div>
     </section>
     <section class="diagnostics-history" aria-labelledby="diagnostics-history-title"><h2 id="diagnostics-history-title">Последние проверки</h2><ul id="diagnostics-history"></ul></section>
-    <p class="diagnostics-scope">Базовая проверка, не аудит приложения. Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 проверок хранятся до перезапуска.</p>
+    <p class="diagnostics-scope">Открытый порт и отсутствие заголовка сами по себе не доказывают уязвимость. Результат отражает доступность с сервера Router. Последние 10 проверок хранятся до перезапуска.</p>
     </section>
+    <div id="ip-compare" class="audit-bar" hidden>
+        <p class="audit-muted" id="ip-compare-text">Для сверки адресов из файлов на ваш Router будут переданы только IP. Внешних запросов нет.</p>
+        <button type="button" class="btn btn-secondary" id="ip-compare-run">Сверить IP из файлов</button>
+    </div>
+    <p class="audit-muted ip-credit">Страна указана приблизительно. Владельцем сети обозначена организация автономной системы (AS). <a href="https://db-ip.com" rel="noreferrer" target="_blank">IP Geolocation by DB-IP</a></p>
 </main>
 </body>
 </html>

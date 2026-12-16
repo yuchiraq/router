@@ -370,10 +370,35 @@
 
                 var fetching = false;
                 function reasonLabel(reason) { return {'unknown host':'Неизвестный домен','suspicious path probe':'Подозрительный запрос','manual ban':'Ручная блокировка','too many suspicious requests':'Много подозрительных запросов'}[reason] || reason; }
+                var regions;
+                try { regions = new Intl.DisplayNames(['ru'], {type:'region'}); } catch (_) {}
                 function countryLabel(code,fallback) {
                     if (code === 'LAN' || code === 'LOCAL') return 'Локальная сеть';
-                    if (!code || code === 'Unknown' || code === 'XX') return 'Не определена';
-                    try { return new Intl.DisplayNames(['ru'],{type:'region'}).of(code) || fallback; } catch (_) { return fallback === 'Unknown' ? 'Не определена' : fallback; }
+                    if (code && /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'UN' && regions) {
+                        return regions.of(code) || fallback;
+                    }
+                    return fallback && fallback !== 'Unknown' ? fallback : 'Страна не определена';
+                }
+                function networkHTML(info, session) {
+                    if (!info && !session) return '';
+                    info = info || {};
+                    session = session || {};
+                    var code = info.countryCode || session.countryCode;
+                    var country = countryLabel(code, info.country || session.countryName);
+                    if (/^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'UN' && code !== country) country += ' (' + code + ')';
+                    if (info.kind === 'local') country = 'Локальная сеть';
+                    if (info.kind === 'reserved') country = 'Зарезервированный адрес';
+                    if (info.kind === 'invalid') country = 'Неизвестный адрес';
+                    var asn = info.asn ? 'AS' + String(info.asn).replace(/^AS/i,'') : '';
+                    var parts = [country, asn, info.org].filter(Boolean).map(escapeHTML);
+                    return '<div class="network-label">' + parts.join(' · ') + '</div>';
+                }
+                function matchHTML(match) {
+                    if (!match) return '';
+                    var notes = [];
+                    if (match.hits > 0) notes.push('Подозрительных запросов с IP в Router — ' + match.hits);
+                    if (match.banned) notes.push(match.autoBanned ? 'Автоблокировка' : 'Ручная блокировка');
+                    return notes.length ? '<span class="ip-match">' + escapeHTML(notes.join(' · ')) + '</span>' : '';
                 }
                 function escapeHTML(value) { return String(value ?? '').replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
                 function fetchData() {
@@ -387,6 +412,7 @@
                             return response.json();
                         })
                         .then(function(data) {
+                            var addressBook = data.addressBook || {};
                             document.getElementById('stats-status').textContent = data.reputationError ? 'Не удалось сохранить список IP. Проверьте свободное место и права записи.' : 'Обновлено в ' + new Date().toLocaleTimeString('ru-RU');
                             if (data.memory && data.memory.labels.length > 0) {
                                 memoryChart.data.labels = data.memory.labels;
@@ -459,9 +485,11 @@
                                 var sshRows = '';
                                 for (var si = 0; si < sshSessions.length; si++) {
                                     var session = sshSessions[si];
+                                    var info = addressBook[session.ip];
+                                    var host = session.ip.includes(':') ? '[' + session.ip + ']' : session.ip;
                                     sshRows += '<div class="ssh-row">' +
-                                        '<div class="ssh-ip">' + escapeHTML(session.ip) + ':' + session.port + '</div>' +
-                                        '<div class="ssh-country">' + escapeHTML(countryLabel(session.countryCode,session.countryName)) + ' (' + escapeHTML(session.countryCode) + ')</div>' +
+                                        '<div class="ssh-ip">' + escapeHTML(host) + ':' + escapeHTML(session.port) + matchHTML(info && info.match) + '</div>' +
+                                        '<div class="ssh-country">' + networkHTML(info, session) + '</div>' +
                                         '<div class="ssh-date">' + escapeHTML(session.date) + '</div>' +
                                         '<div class="ssh-time">' + escapeHTML(session.time) + '</div>' +
                                         '<div class="ssh-device">' + escapeHTML(session.device) + '</div>' +
@@ -520,6 +548,7 @@
                                     suspiciousRows += '<div class="disk-row">' +
                                         '<div class="disk-main">' +
                                             '<div class="disk-title">' + escapeHTML(item.ip) + '</div>' +
+                                            networkHTML(addressBook[item.ip]) +
                                             '<div class="disk-subtitle">' + escapeHTML(reasonLabel(item.reason)) + ' • запросов: ' + item.count + (item.autoBanned ? ' · автоблокировка' : '') + '</div>' +
                                         '</div>' +
                                         '<div class="disk-metrics">' +
@@ -570,6 +599,7 @@
                                     autoRows += '<div class="disk-row">' +
                                         '<div class="disk-main">' +
                                             '<div class="disk-title">' + escapeHTML(ban.ip) + '</div>' +
+                                            networkHTML(addressBook[ban.ip]) +
                                             '<div class="disk-subtitle">' + escapeHTML(reasonLabel(ban.reason)) + ' • запросов: ' + ban.count + '</div>' +
                                         '</div>' +
                                         '<div class="disk-metrics">' +

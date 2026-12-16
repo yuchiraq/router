@@ -113,7 +113,7 @@ func (h *Handler) DiagnosticsData(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(405)
 			return
 		}
-		writeJSON(w, h.diagnostics.snapshot())
+		writeJSON(w, h.diagnosticSnapshot())
 	}).ServeHTTP(w, r)
 }
 
@@ -152,7 +152,7 @@ func (h *Handler) DiagnosticsRun(w http.ResponseWriter, r *http.Request) {
 			clog.Infof("Administrator started authorized diagnostics for %s", strings.TrimSpace(options.Target))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(202)
-			writeJSON(w, h.diagnostics.snapshot())
+			writeJSON(w, h.diagnosticSnapshot())
 		}
 	}).ServeHTTP(w, r)
 }
@@ -172,6 +172,6 @@ func (h *Handler) DiagnosticsCancel(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Проверка уже завершена", 409)
 			return
 		}
-		writeJSON(w, h.diagnostics.snapshot())
+		writeJSON(w, h.diagnosticSnapshot())
 	}).ServeHTTP(w, r)
 }

@@ -167,6 +167,22 @@ func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 			}
 			routes = append(routes, route)
 		}
-		writeJSON(w, map[string]any{"checkedAt": now, "routes": routes, "skipped": skipped, "jobs": h.diagnostics.mapHistory()})
+		jobs := h.diagnostics.mapHistory()
+		var addresses []string
+		for _, route := range routes {
+			addresses = append(addresses, route.Host)
+			if u, err := storage.ParseTarget(route.Service); err == nil {
+				addresses = append(addresses, u.Hostname())
+			}
+			for _, o := range route.Observations {
+				addresses = append(addresses, o.IP)
+			}
+		}
+		for _, job := range jobs {
+			addresses = append(addresses, job.Report.Addresses...)
+		}
+		data := map[string]any{"checkedAt": now, "routes": routes, "skipped": skipped, "jobs": jobs}
+		h.attachInventory(data, addresses)
+		writeJSON(w, data)
 	}).ServeHTTP(w, r)
 }

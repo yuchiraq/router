@@ -12,6 +12,7 @@ import (
 
 	"router/internal/clog"
 	"router/internal/gpt"
+	"router/internal/inventory"
 	"router/internal/logstream"
 	"router/internal/notify"
 	"router/internal/panel"
@@ -35,6 +36,13 @@ func main() {
 	// Initialize storage
 	fileStorage := storage.NewStorage("rules.json")
 	store := storage.NewRuleStore(fileStorage)
+
+	ipDB, dbErr := inventory.OpenIPDB("ipdb")
+	if dbErr != nil {
+		clog.Warnf("Local country/ASN data incomplete. Check the two MMDB files in ipdb.")
+	}
+	defer ipDB.Close()
+	stats.SetIPDatabase(ipDB)
 
 	// Initialize stats
 	stats := stats.New()
@@ -116,6 +124,7 @@ func main() {
 		panelMux := http.NewServeMux()
 		panelHandler := panel.NewHandler(store, adminStore, stats, broadcaster, ipReputation, backupStore, notifyStore, gptStore, gptClient, notifier)
 		panelHandler.SetDiskMonitor(diskMonitor)
+		panelHandler.SetInventory(ipDB, "/run/router-inventory/services.json")
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 		panelHandler.SetPasskeys(passkeys)
 
@@ -140,6 +149,7 @@ func main() {
 		panelMux.HandleFunc("/diagnostics", panelHandler.DiagnosticsPage)
 		panelMux.HandleFunc("/diagnostics/data", panelHandler.DiagnosticsData)
 		panelMux.HandleFunc("/diagnostics/map", panelHandler.DiagnosticsMap)
+		panelMux.HandleFunc("/diagnostics/addresses", panelHandler.DiagnosticAddresses)
 		panelMux.HandleFunc("/diagnostics/local", panelHandler.DiagnosticsLocal)
 		panelMux.HandleFunc("/diagnostics/recheck", panelHandler.DiagnosticsRecheck)
 		panelMux.HandleFunc("/diagnostics/run", panelHandler.DiagnosticsRun)

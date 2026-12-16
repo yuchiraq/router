@@ -2,6 +2,26 @@
     'use strict';
     const $ = id => document.getElementById(id);
     const inventory = RouterInventory;
+    const assets = RouterAssets;
+    const serviceIP = value => {
+        try { return assets.normalize(new URL(value).hostname); } catch { return ''; }
+    };
+    const ipInfo = ip => archive ? null : assets.info(ip);
+    const flagged = ip => !!ipInfo(ip)?.match;
+    function captionFor(ip) {
+        if (archive) return '';
+        const info=ipInfo(ip);
+        const hit=info?.match;
+        const short=hit?.hits ? 'Подозрительных запросов ' + hit.hits : hit?.banned ? 'Заблокирован' : '';
+        return [assets.describe(info),assets.os(ip),short].filter(Boolean).join(' · ');
+    }
+    function ipFacts(dl,ip) {
+        if (archive || !ip) return;
+        const info=ipInfo(ip), note=assets.warning(info), os=assets.os(ip);
+        if (info) dl.append(node('dt','Сеть'),node('dd',assets.describe(info)));
+        if (os) dl.append(node('dt','ОС сервера'),node('dd',os));
+        if (note) dl.append(node('dt','Журнал Router'),node('dd',note,'ip-warning'));
+    }
     const time = new Intl.DateTimeFormat('ru-RU', {dateStyle:'short', timeStyle:'short'});
     const stamp = at => time.format(new Date(at));
     const states = {online:'Отвечает', down:'Сбой сервиса', paused:'Обслуживание', pending:'Ждём подтверждения'};
@@ -147,7 +167,8 @@
                 connected.add(key);
                 if (!addresses.has(key)) {
                     if (addresses.size >= 16) { limited.add(0); continue; }
-                    const ip = mapNode(item.ip, sources[item.kind], 'network', () => searchFor(item.ip), 'map-' + item.kind);
+                    const ip = mapNode(item.ip, [sources[item.kind],captionFor(item.ip)].filter(Boolean).join(' · '), 'network', () => searchFor(item.ip), 'map-' + item.kind);
+                    ip.classList.toggle('ip-hit',flagged(item.ip));
                     addresses.set(key, ip);
                     groups[0].stack.append(ip);
                 }
@@ -159,6 +180,12 @@
                 if (!services.has(value)) {
                     if (services.size >= 16) { limited.add(2); continue; }
                     const service = mapNode(value.split('://')[1], value.split(':')[0].toUpperCase() + ' · Маршрут', 'server', () => searchFor(value), 'map-service');
+                    const endpoint=serviceIP(value);
+                    if (endpoint) {
+                        const caption=captionFor(endpoint);
+                        if (caption) service.querySelector('small').textContent+=' · '+caption;
+                        service.classList.toggle('ip-hit',flagged(endpoint));
+                    }
                     service.title = value;
                     services.set(value, service);
                     groups[2].stack.append(service);
@@ -176,7 +203,8 @@
     }
     function renderMap() {
         const text = $('map-search').value, filter = $('map-filter').value;
-        const sites = inventory.search(view().sites, text, filter);
+        const sites = inventory.search(view().sites, text, filter).filter(s => filter!=='flagged' ||
+            [...s.ips,s.name,...s.services.map(serviceIP)].some(flagged));
         const size = 8;
         mapPage = Math.max(0, Math.min(mapPage, Math.ceil(sites.length / size) - 1));
         const shown = sites.slice(mapPage * size, (mapPage + 1) * size);
@@ -198,8 +226,8 @@
             for (const s of shown) {
                 const row = button(undefined, () => selectSite(s), 'map-list-row');
                 row.setAttribute('aria-pressed', String(selected === s.name));
-                row.append(node('strong',s.name),node('span',s.ips.join(', ') || 'Нет IP'),
-                    node('span',s.services.join(', ') || 'Нет сервиса'),node('small','Замечаний ' + s.issues));
+                row.append(node('strong',s.name),node('span',s.ips.map(ip=>[ip,captionFor(ip)].filter(Boolean).join(' · ')).join(' / ') || 'Нет IP'),
+                    node('span',s.services.map(s=>[s,captionFor(serviceIP(s))].filter(Boolean).join(' · ')).join(' / ') || 'Нет сервиса'),node('small','Замечаний ' + s.issues));
                 map.append(row);
             }
         } else if (site) graph(shown);
@@ -216,13 +244,22 @@
         const dl = node('dl',undefined,'map-facts');
         const fact = (key, value) => dl.append(node('dt',key),node('dd',value));
         if (site.aliases.length) fact('CNAME', [site.name,...site.aliases].join(' → '));
+        if (assets.normalize(site.name)) ipFacts(dl,site.name);
         for (const a of site.addresses) {
             fact(sources[a.kind],[a.ip, a.at && stamp(a.at), a.checkedAt && 'HTML от ' + stamp(a.checkedAt)].filter(Boolean).join(' · '));
+            ipFacts(dl,a.ip);
         }
         if (!site.addresses.length) fact('IP-адреса','Нет данных о привязке');
         for (const route of site.routes) {
             fact(route.panel ? 'Панель Router' : 'Маршрут',[route.service || 'Адрес не распознан', states[route.state],
                 route.healthAt && stamp(route.healthAt)].filter(Boolean).join(' · '));
+            const ip=serviceIP(route.service);
+            ipFacts(dl,ip);
+            if (ip && !archive) {
+                const url=new URL(route.service);
+                const p=assets.software(ip,Number(url.port || (url.protocol==='https:' ? 443 : 80)));
+                if (p) fact('Программа',[p.product,p.installed,p.replaced ? 'Файл процесса заменён' : '',p.status==='update' ? p.difference : '',p.source].filter(Boolean).join(' · '));
+            }
         }
         if (!site.routes.length) fact('Маршрут','Для этого имени в Router нет правила');
         if (site.routes.length && !site.addresses.some(a => a.checkedAt)) fact('Проверка HTML','Нет подходящего ответа за последние сутки');
@@ -362,6 +399,7 @@
         const updated = inventory.build({...source.live, records:source.records, reports:source.reports});
         ({live, records, reports} = source);
         model = updated;
+        assets.setFileIPs(records.filter(r=>r.type==='A' || r.type==='AAAA').map(r=>r.value));
         renderedAt = new Date().toISOString();
         render();
     }
@@ -432,7 +470,8 @@
         archive = open ? inventory.openSnapshot(baseline) : null;
         $('archive-bar').hidden = !open;
         $('archive-label').textContent = open ? 'Снимок из файла · ' + stamp(baseline.at) : '';
-        $('tab-network').hidden = $('tab-data').hidden = $('map-import').hidden = open;
+        $('map-filter').querySelector('[value=flagged]').hidden=open;
+        $('tab-hosts').hidden=$('tab-network').hidden = $('tab-data').hidden = $('map-import').hidden = open;
         $('map-search').value = $('fix-query').value = $('fix-source').value = fixDomain = selected = '';
         $('map-filter').value = 'all';
         $('fix-filter').value = 'issues';
@@ -510,6 +549,7 @@
         try {
             if (recheck) await read('recheck','POST');
             const [topology, audit] = await Promise.all([read('map'),read('local')]);
+            assets.setHost(topology.host,topology.addressBook || {});
             rebuild({live:{routes:topology.routes, local:audit.checks, review:audit.review, jobs:topology.jobs, at:topology.checkedAt}});
             if (recheck) RouterUI.announce('Самопроверка завершена. Замечаний — ' + audit.review.history[0].issues);
             if (!audit.review && !recheck) setTimeout(() => {
@@ -529,11 +569,12 @@
             $('review-run').disabled = $('audit-refresh').disabled = false;
         }
     }
+    window.addEventListener('router-inventory-changed',()=>{if (!archive) renderMap();});
     $('audit-refresh').onclick = () => refresh();
     // Keep an open map current when a new observation arrives. This only
     // refreshes the admin data, and stops when the tab isn't visible.
     setInterval(() => {
-        if (current === 'map' && !document.hidden && !archive && !$('map-graph').contains(document.activeElement) &&
+        if (['map','hosts'].includes(current) && !document.hidden && !$('host-list').contains(document.activeElement) && !archive && !$('map-graph').contains(document.activeElement) &&
             !$('map-detail').contains(document.activeElement)) refresh();
     }, 60000);
     refresh();

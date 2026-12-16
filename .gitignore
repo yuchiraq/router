@@ -6,6 +6,10 @@ backup_config.json
 rules.json
 ip_reputation.json
 diagnostics-history.json
+/ipdb/
+/router-inventory
+/router-inventory.exe
+/services.json
 
 # TLS/cache
 certs/

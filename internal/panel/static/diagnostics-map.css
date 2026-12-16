@@ -146,3 +146,36 @@
     .map-list-row {grid-template-columns:minmax(0,1fr)}
     .map-list-row small {grid-area:auto}
 }
+.ip-credit {margin:24px 0 8px;font-size:.75rem}
+.ip-credit a {color:var(--brand)}
+.ip-warning,.asset-update {color:var(--accent-amber);font-size:.8125rem;font-weight:600;overflow-wrap:anywhere}
+.ip-hit small {color:var(--accent-amber)}
+.ip-hit,.ip-hit.related {border-color:var(--accent-amber)}
+.asset-current {color:var(--accent-green)}
+.asset-unknown {color:var(--text-secondary)}
+.asset-meta,.host-server summary {color:var(--text-secondary);font-family:inherit;font-weight:400;font-size:.78125rem;line-height:1.55;overflow-wrap:anywhere;margin-top:3px}
+#ip-compare,.host-server {margin:16px 0;padding:18px;border:1px solid var(--border-color);border-radius:8px;background:var(--surface-color)}
+#ip-compare p {flex:1 1 270px}
+.host-server .audit-bar {margin-bottom:14px}
+.host-server h3 {font-weight:600;font-size:1.1rem;overflow-wrap:anywhere}
+.host-server summary {color:var(--brand);cursor:pointer}
+.host-ip {display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:6px 0;overflow-wrap:anywhere}
+.host-ip strong:first-child,.host-package>div:nth-child(2)>strong {font:500 .8125rem/1.5 var(--font-mono)}
+.host-package {display:grid;grid-template-columns:1fr 1.15fr 1.6fr;gap:12px 24px;padding:16px 0;font-size:.875rem;overflow-wrap:anywhere;border-top:1px solid var(--border-color)}
+.host-package>div {min-width:0}
+.host-package:last-child {padding-bottom:0}
+.host-ip+.host-package {margin-top:16px}
+.host-empty {padding:16px 0}
+#diagnostics-port-results td:is(:first-child,:nth-child(3),:nth-child(4)) {min-width:168px;max-width:320px;white-space:normal;overflow-wrap:anywhere}
+#diagnostics-port-results td:first-child .asset-meta {font-family:var(--font-family,system-ui)}
+@media(max-width:680px){
+    .host-server {padding:14px}
+    .host-package {grid-template-columns:1fr 1.1fr;gap:10px}
+    .host-package>div:last-child {grid-column:1/-1}
+    #audit-modes button {font-size:.68rem;padding:5px 3px}
+    #audit-modes {gap:0;min-width:0}
+}
+@media(max-width:370px){
+    #audit-modes button {font-size:.625rem;padding:5px 1px}
+    .host-package {grid-template-columns:minmax(0,1fr)}
+}

@@ -1,0 +1,41 @@
+[Unit]
+Description=Router local server package inventory
+After=network.target router.service
+ConditionPathIsExecutable=/opt/router/current/router-inventory
+
+[Service]
+Type=oneshot
+User=root
+Group=yc_162
+ExecStart=/opt/router/current/router-inventory --system
+TimeoutStartSec=25
+RuntimeDirectory=router-inventory
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+# Read local process socket links across service accounts. Do not grant the
+# web panel any extra permissions, or allow the collector to make IP requests.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @reboot @swap @module @raw-io @debug
+TasksMax=48
+MemoryMax=384M

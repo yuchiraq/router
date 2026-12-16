@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Router server inventory every 10 minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=10min
+AccuracySec=15s
+Unit=router-inventory.service
+
+[Install]
+WantedBy=timers.target

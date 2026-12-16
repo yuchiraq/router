@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"router/internal/gpt"
+	"router/internal/inventory"
 	"router/internal/logstream"
 	"router/internal/notify"
 	"router/internal/stats"
@@ -33,6 +34,8 @@ var upgrader = websocket.Upgrader{
 
 // Handler holds all dependencies for the web panel
 type Handler struct {
+	ipDB        *inventory.IPDB
+	hostFile    string
 	store       *storage.RuleStore
 	adminStore  *storage.AdminStore
 	auth        *authState
@@ -322,7 +325,6 @@ func (h *Handler) StatsData(w http.ResponseWriter, r *http.Request) {
 		reputationError := ""
 		if h.ipStore != nil {
 			suspicious = h.ipStore.List()
-			autoBanned = h.ipStore.AutoBannedList()
 			reputationError = h.ipStore.LastError()
 		}
 		requestData := h.stats.GetRequestData()
@@ -336,8 +338,23 @@ func (h *Handler) StatsData(w http.ResponseWriter, r *http.Request) {
 		}
 		countryData := h.stats.GetCountryData()
 		sshData := h.stats.GetSSHData()
+		sessions, _ := sshData["sessions"].([]map[string]interface{})
+		addresses := make([]string, 0, len(suspicious)+len(sessions))
+		for _, session := range sessions {
+			if ip, ok := session["ip"].(string); ok {
+				addresses = append(addresses, ip)
+			}
+		}
+		// Both reputation lists should reflect the same snapshot.
+		for _, entry := range suspicious {
+			addresses = append(addresses, entry.IP)
+			if entry.Banned && entry.AutoBanned {
+				autoBanned = append(autoBanned, entry)
+			}
+		}
 
 		data := map[string]interface{}{
+			"addressBook":     h.addressBook(addresses),
 			"reputationError": reputationError,
 			"requests":        requestData,
 			"memory": map[string]interface{}{
