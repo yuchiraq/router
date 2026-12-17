@@ -23,6 +23,8 @@
     const outcome = item => item.banAt ? 'Автоблокировка' : item.imported && item.outcome==='served' ? 'Передан сервису' : outcomes[item.outcome] || 'Нет данных';
     const marked = item => !!item.banAt || item.outcome==='blocked';
     const sameHost = (item, match) => !!match && key(item)===key(match);
+    // Unknown Host headers must never acquire navigation to our inventory.
+    const routedSite = item => item.known===true && item.domain ? item.domain : '';
 
     function explain(item,bans) {
         const notes = [];
@@ -59,7 +61,7 @@
         return rows;
     }
     if (typeof document==='undefined') {
-        globalThis.RouterVisitModel={groups,explain,query,hostType};
+        globalThis.RouterVisitModel={groups,explain,query,hostType,routedSite};
         return;
     }
 
@@ -78,6 +80,9 @@
         b.onclick=fn;
         return b;
     };
+    function openSite(domain,fixes=false) {
+        window.dispatchEvent(new CustomEvent('router-open-site',{detail:{domain,fixes}}));
+    }
     function select(id,title,onchange) {
         const s=el('select',undefined,'form-control');
         s.id=id;
@@ -86,7 +91,7 @@
         return s;
     }
 
-    let ip='',days,filter='all',domain=null,controller,data,active=0;
+    let ip='',days,filter='all',domain=null,controller,data,active=0,selectedSite='';
     let diagram,edges,layer,journal,detail,graphPager;
     const resize = new ResizeObserver(draw);
     function draw() {
@@ -149,11 +154,15 @@
             const group=box('visit-branch');
             const selected=sameHost(firstVisit,sample);
             const target=node('visit-domain',host(firstVisit),caption,()=>{
+                if (selectedSite) return openSite(selectedSite);
                 domain=sameHost(firstVisit,domain) ? null : firstVisit;
                 load(0,'visit-host');
             });
-            target.setAttribute('aria-pressed',String(sameHost(firstVisit,domain)));
-            target.title=(sameHost(firstVisit,domain)?'Снять фильтр · ':'Выбрать · ')+host(firstVisit);
+            if (selectedSite) target.title='Карточка сайта · '+selectedSite;
+            else {
+                target.setAttribute('aria-pressed',String(sameHost(firstVisit,domain)));
+                target.title=(sameHost(firstVisit,domain)?'Снять фильтр · ':'Выбрать · ')+host(firstVisit);
+            }
             target.classList.toggle('outside',!firstVisit.known);
             target.classList.toggle('linked',selected);
             target.style.gridRow=row+' / span '+indexes.length;
@@ -187,6 +196,12 @@
         detail.classList.toggle('danger',marked(sample));
         detail.append(el('span',stamp(sample.at)+' · '+hostType(sample)+' · '+host(sample)),
             el('strong',request(sample)+' · '+code(sample)),el('span',explain(sample,bans).join(' · ')));
+        const site=routedSite(sample);
+        if (site) {
+            const links=box('visit-links');
+            links.append(button('Карточка сайта',()=>openSite(site)),button('Исправления',()=>openSite(site,true)));
+            detail.append(links);
+        }
         draw();
     }
 
@@ -223,8 +238,7 @@
         return section;
     }
 
-    function filters() {
-        const tools=box('visit-tools');
+    function hostSelector() {
         const selector=select('visit-host','Фильтр по домену',value=>{
             domain=value==='' ? null : data.domains[Number(value)];
             load(0,'visit-host');
@@ -239,6 +253,11 @@
             }
             if (group.children.length) selector.append(group);
         }
+        return selector;
+    }
+
+    function filters() {
+        const tools=box('visit-tools');
         const type=select('visit-filter','Фильтр запросов',value=>{
             filter=value;
             load(0,'visit-filter');
@@ -246,16 +265,18 @@
         const choices={all:'Все запросы',suspicious:'Подозрительные',trigger:'Вызвали автобан',blocked:'После блокировки'};
         for (const [value,name] of Object.entries(choices)) type.add(new Option(name,value));
         type.value=filter;
-        tools.append(selector,type);
-        if (data.domains.some(d=>d.triggers>0) && (domain || filter!=='trigger')) {
+        tools.append(selectedSite ? el('strong',selectedSite,'visit-site') : hostSelector(),type);
+        const hasTrigger=data.domains.some(d=>d.triggers>0 && (!selectedSite || sameHost(d,domain)));
+        const localHost=domain && !selectedSite;
+        if (hasTrigger && (filter!=='trigger' || localHost)) {
             tools.append(button('Причина автобана',()=>{
-                domain=null;
+                if (!selectedSite) domain=null;
                 filter='trigger';
                 load(0,'graph');
             },'visit-trigger'));
         }
-        if (filter!=='all' || domain) tools.append(button('Сбросить',()=>{
-            domain=null;
+        if (filter!=='all' || localHost) tools.append(button('Сбросить',()=>{
+            if (!selectedSite) domain=null;
             filter='all';
             load(0,'visit-host');
         }));
@@ -286,7 +307,7 @@
         if (latest) {
             const manual=latest.kind==='manual';
             const why=manual ? 'Решение администратора' : reason[latest.reason] || 'Причина не сохранена';
-            summary.append(el('strong',types[latest.kind]+' · '+stamp(latest.at)),el('span',why));
+            summary.append(el('strong',types[latest.kind]+' IP · '+stamp(latest.at)),el('span',why));
             if (latest.until) summary.append(el('span','Плановый срок до '+stamp(latest.until)));
         }
         const history=button('Все события IP',()=>document.getElementById('geo-focus').scrollIntoView({block:'start'}));
@@ -299,7 +320,7 @@
         const body=box('visit-body');
         if (missed) body.append(el('p','Пропущено запросов при записи · '+missed,'audit-alert'));
         if (domains.length || domain || filter!=='all') body.append(filters());
-        if (domains.some(d=>d.known)) body.append(targetLinks());
+        if (!selectedSite && domains.some(d=>d.known)) body.append(targetLinks());
         if (bans.length) body.append(banSummary());
         if (!visits.length) {
             const message=domain || filter!=='all' ? 'Под условия отбора не попало ни одного запроса.' :
@@ -371,7 +392,6 @@
         }
     }
 
-    let selectedSite='';
     async function show(next,period,force=false,site='') {
         if (next===ip && period===days && site===selectedSite && !force) return;
         controller?.abort();
@@ -386,9 +406,12 @@
         days=period;
         root.hidden=!ip;
         root.replaceChildren();
-        if (!ip) return;
+        if (!ip) {
+            root.removeAttribute('aria-busy');
+            return;
+        }
         root.append(header(),el('p','Читаем журнал Router…','visit-empty'));
         await load();
     }
-    globalThis.RouterVisits={show};
+    globalThis.RouterVisits={show,openSite};
 })();

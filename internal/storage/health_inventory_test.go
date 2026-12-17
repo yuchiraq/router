@@ -29,11 +29,11 @@ func TestHTMLChecksReuseServiceResponse(t *testing.T) {
 	store.CheckServices(context.Background())
 	first := store.All()[0]
 	b, err := json.Marshal(first.ServiceHTML)
-	if err != nil || len(first.ServiceHTML) != 5 || strings.Contains(string(b), "secret") || strings.Contains(string(b), "hsts") {
+	if err != nil || len(first.ServiceHTML) != 10 || strings.Contains(string(b), "secret") || strings.Contains(string(b), "hsts") {
 		t.Fatal(string(b), err)
 	}
 	store.CheckServices(context.Background())
-	if hits.Load() != 2 || len(store.All()[0].ServiceHTML) != 0 || len(first.ServiceHTML) != 5 {
+	if hits.Load() != 2 || len(store.All()[0].ServiceHTML) != 0 || len(first.ServiceHTML) != 10 {
 		t.Fatal("stale, extra requests or mutated snapshot")
 	}
 }

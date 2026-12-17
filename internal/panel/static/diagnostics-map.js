@@ -35,8 +35,9 @@
     const levels = {critical:'Критический', high:'Высокий', medium:'Средний', low:'Низкий', unknown:'Мало данных', info:'Сведения', ok:'В порядке'};
     const tabs = [...$('audit-modes').querySelectorAll('button')];
     const map = $('map-graph');
-    const small = matchMedia('(max-width:680px)');
-    let list = small.matches, mapPage = 0, fixPage = 0, selected = '', fixDomain = '';
+    const compact = matchMedia('(max-width:800px)');
+    const pageSize = () => compact.matches ? 4 : 8;
+    let list = false, mapPage = 0, fixPage = 0, selected = '', fixDomain = '';
     let live, baseline, archive, records = [], references = [], origins = [], reports = [], model = inventory.build({});
     const view = () => archive || model;
     let renderedAt, current = 'map', pending = false;
@@ -51,13 +52,13 @@
         openGraph:(value,name)=>{
             returnToTree={query:$('map-search').value, filter:$('map-filter').value};
             treeOpen=false;
-            list=small.matches;
+            list=compact.matches;
             resetFilters();
             $('map-search').value=value || name;
             if (!value) exactSite=name;
             selected=name;
             const found=inventory.search(view().sites,value).findIndex(s=>s.name===name);
-            mapPage=value ? Math.max(0,Math.floor(found/8)) : 0;
+            mapPage=value ? Math.max(0,Math.floor(found/pageSize())) : 0;
             renderMap();
             $('map-links').scrollIntoView({block:'nearest'});
         }
@@ -125,41 +126,17 @@
         if (total > size) el.append(prev, next);
     }
 
-    // Nodes are real buttons. SVG is a presentation layer laid out from the
-    // rendered boxes so the links track zoom, wrapping and theme changes.
-    let edges = [], drawing;
-    const svgNS = 'http://www.w3.org/2000/svg';
-    function drawEdges() {
-        if (!drawing || !map.clientWidth) return;
-        const bounds = map.getBoundingClientRect();
-        const fragment = document.createDocumentFragment();
-        for (const {from, to, kind, active} of edges) {
-            const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-            const x1 = a.right - bounds.left, x2 = b.left - bounds.left;
-            const y1 = a.top + a.height/2 - bounds.top, y2 = b.top + b.height/2 - bounds.top;
-            const mid = (x1 + x2) / 2;
-            const path = document.createElementNS(svgNS, 'path');
-            path.setAttribute('d', ['M',x1,y1,'C',mid,y1,mid,y2,x2,y2].join(' '));
-            path.setAttribute('class', kind + (active ? ' active' : ''));
-            fragment.append(path);
-        }
-        drawing.replaceChildren(fragment);
-    }
-    new ResizeObserver(drawEdges).observe(map);
-    function mapNode(label, caption, symbol, action, cls) {
-        const el = button(undefined, action, 'map-node ' + cls);
-        el.title = label;
-        const text = node('span');
-        text.append(node('strong', label), node('small', caption));
-        el.append(icon(symbol), text);
-        return el;
-    }
+    const graph = RouterGraph.mount({node, button, icon, captionFor, flagged, serviceIP,
+        select:selectSite, filter:searchFor, sources, states, issuesFor, openIssue});
     function selectSite(site) {
         selected = site.name;
         renderMap();
         const focus = map.querySelector('[aria-pressed=true]');
         if (focus) focus.focus({preventScroll:true});
-        $('map-detail').scrollIntoView({block:'nearest'});
+        if (matchMedia('(max-width:950px)').matches) {
+            $('map-detail').focus({preventScroll:true});
+            $('map-detail').scrollIntoView({block:'start'});
+        }
     }
     function searchFor(value) {
         exactSite='';
@@ -169,68 +146,8 @@
         renderMap();
         $('map-search').focus();
     }
-    function graph(sites) {
-        drawing = document.createElementNS(svgNS,'svg');
-        drawing.setAttribute('aria-hidden','true');
-        const groups = ['IP-адреса','Домены','Сервисы Router'].map(title => {
-            const col = node('div', undefined, 'map-column');
-            const stack = node('div', undefined, 'map-stack');
-            col.append(node('h3', title), stack);
-            return {col, stack};
-        });
-        map.append(drawing, ...groups.map(g => g.col));
-        const addresses = new Map(), services = new Map();
-        const limited = new Set();
-        for (const site of sites) {
-            const active = selected === site.name;
-            const caption = [site.aliases.length ? 'CNAME' : '', site.issues ? 'Замечаний ' + site.issues :
-                site.routes.length ? states[site.routes[0].state] : 'Без маршрута'].filter(Boolean).join(' · ');
-            const middle = mapNode(site.name, caption, 'route', () => selectSite(site), 'map-host');
-            middle.setAttribute('aria-pressed', String(active));
-            middle.classList.toggle('has-issues', site.issues > 0);
-            groups[1].stack.append(middle);
-            const connected = new Set();
-            for (const item of site.addresses) {
-                const key = item.kind + '|' + item.ip;
-                if (connected.has(key)) continue;
-                connected.add(key);
-                if (!addresses.has(key)) {
-                    if (addresses.size >= 16) { limited.add(0); continue; }
-                    const ip = mapNode(item.ip, [sources[item.kind],captionFor(item.ip)].filter(Boolean).join(' · '), 'network', () => searchFor(item.ip), 'map-' + item.kind);
-                    ip.classList.toggle('ip-hit',flagged(item.ip));
-                    addresses.set(key, ip);
-                    groups[0].stack.append(ip);
-                }
-                const from = addresses.get(key);
-                if (active) from.classList.add('related');
-                edges.push({from, to:middle, kind:item.kind, active});
-            }
-            for (const value of site.services) {
-                if (!services.has(value)) {
-                    if (services.size >= 16) { limited.add(2); continue; }
-                    const service = mapNode(value.split('://')[1], value.split(':')[0].toUpperCase() + ' · Маршрут', 'server', () => searchFor(value), 'map-service');
-                    const endpoint=serviceIP(value);
-                    if (endpoint) {
-                        const caption=captionFor(endpoint);
-                        if (caption) service.querySelector('small').textContent+=' · '+caption;
-                        service.classList.toggle('ip-hit',flagged(endpoint));
-                    }
-                    service.title = value;
-                    services.set(value, service);
-                    groups[2].stack.append(service);
-                }
-                const to = services.get(value);
-                if (active) to.classList.add('related');
-                edges.push({from:middle, to, kind:'service', active});
-            }
-        }
-        if (!addresses.size) groups[0].stack.append(node('p','Нет IP в источниках. Добавьте DNS-зону или дождитесь трафика.','audit-muted'));
-        if (!services.size) groups[2].stack.append(node('p','Нет маршрутов для этих имён','audit-muted'));
-        for (const i of limited) groups[i].stack.append(node('p','Первые 16 узлов. Полные связи в карточке домена.','audit-muted'));
-        edges.sort((a,b) => Number(a.active) - Number(b.active));
-        drawEdges();
-    }
-    function renderMap() {
+    compact.onchange = () => renderMap(true);
+    function renderMap(keepSite = false) {
         const text = $('map-search').value, filter = $('map-filter').value;
         const sites = inventory.search(view().sites, text, filter).filter(s => (!exactSite || s.name===exactSite) &&
             (filter!=='flagged' || [...s.ips,s.name,...s.services.map(serviceIP)].some(flagged)));
@@ -239,15 +156,15 @@
         $('map-domains').setAttribute('aria-pressed',String(treeOpen));
         $('map-format').setAttribute('aria-pressed',String(!treeOpen && list));
         $('domain-panel').hidden=$('domains-head').hidden=!treeOpen;
-        $('map-frame').hidden=$('map-detail').hidden=$('audit-map').querySelector('.audit-caption').hidden=treeOpen;
+        $('map-workspace').hidden=$('audit-map').querySelector('.audit-caption').hidden=treeOpen;
         $('domain-back').hidden=treeOpen || !returnToTree;
         if (treeOpen) {
-            drawing=null;
-            edges=[];
+            graph.draw([]);
             domainTree.render(view().sites,sites,text,filter);
             return;
         }
-        const size = 8;
+        const size = pageSize();
+        if (keepSite && selected) mapPage = Math.floor(sites.findIndex(s=>s.name === selected) / size);
         mapPage = Math.max(0, Math.min(mapPage, Math.ceil(sites.length / size) - 1));
         const shown = sites.slice(mapPage * size, (mapPage + 1) * size);
         const site = shown.find(s => s.name === selected) || shown[0];
@@ -260,9 +177,10 @@
         paginate($('map-pager'), mapPage, size, sites.length, i => { mapPage = i; renderMap(); });
         map.replaceChildren();
         map.classList.toggle('map-list', list);
-        drawing = null;
-        edges = [];
+        $('map-detail').hidden = !site;
+        $('map-workspace').classList.toggle('is-list',list);
         if (list) {
+            graph.draw([]);
             for (const s of shown) {
                 const row = button(undefined, () => selectSite(s), 'map-list-row');
                 row.setAttribute('aria-pressed', String(selected === s.name));
@@ -270,17 +188,91 @@
                     node('span',s.services.map(s=>[s,captionFor(serviceIP(s))].filter(Boolean).join(' · ')).join(' / ') || 'Нет сервиса'),node('small','Замечаний ' + s.issues));
                 map.append(row);
             }
-        } else if (site) graph(shown);
+        } else graph.draw(shown,selected);
         renderDetail(site);
+    }
+    function openSite(name) {
+        const site = view().sites.find(s => s.name === name);
+        if (!site) {
+            RouterUI.announce('Этот сайт отсутствует в текущей карте Router.',true);
+            return;
+        }
+        // Keep the search, page and selection when returning from this site.
+        if (selected !== name || treeOpen) {
+            if (treeOpen) returnToTree = {query:$('map-search').value, filter:$('map-filter').value};
+            treeOpen = false;
+            resetFilters();
+            selected = name;
+            mapPage = Math.floor(view().sites.indexOf(site) / pageSize());
+        }
+        jump('map');
+        renderMap();
+        const dest = matchMedia('(max-width:950px)').matches ? $('map-detail') : $('map-workspace');
+        dest.scrollIntoView({block:'start'});
+        $('map-detail').focus({preventScroll:true});
+    }
+    function traffic(domain) {
+        jump('history');
+        window.dispatchEvent(new CustomEvent('router-site-traffic',{detail:{domain}}));
+    }
+    window.addEventListener('router-open-site',({detail}) => {
+        if (archive || !detail?.domain) return;
+        if (detail.fixes && view().sites.some(s => s.name === detail.domain)) showFixes(detail.domain);
+        else openSite(detail.domain);
+    });
+    function issuesFor(site) {
+        const priorities = ['critical','high','medium','low'];
+        return site.checks.filter(inventory.actionable).sort((a,b) => priorities.indexOf(a.level) - priorities.indexOf(b.level));
+    }
+    function openIssue(index) {
+        const issue = $('map-detail').querySelectorAll('.site-issue')[index];
+        if (!issue) return;
+        issue.open = true;
+        issue.querySelector('summary').focus({preventScroll:true});
+        issue.scrollIntoView({block:'nearest'});
+    }
+    function checkFacts(row) {
+        const facts = node('dl',undefined,'map-facts');
+        for (const [label, value] of [['Основание',row.evidence],['Что изменить',row.fix],['Как проверить',row.verify]]) {
+            if (value) facts.append(node('dt',label),node('dd',value));
+        }
+        return facts;
     }
     function renderDetail(site) {
         const box = $('map-detail');
         box.replaceChildren();
         if (!site) return;
-        const head = node('div',undefined,'audit-bar');
-        head.append(node('h2',site.name));
-        if (site.checks.length) head.append(button('Результаты · ' + site.checks.length, () => showFixes(site.name), 'btn btn-secondary'));
-        box.append(head);
+        const head = node('div',undefined,'site-heading');
+        const status = site.routes.length ? states[site.routes[0].state] : 'Без маршрута';
+        const tag = node('span',status,'site-state');
+        tag.dataset.state = site.routes[0]?.state || '';
+        head.append(node('span',archive ? 'Из снимка' : 'Выбранный сайт'),tag);
+        box.append(head,node('h2',site.name));
+        const actions = node('div',undefined,'site-actions');
+        if (site.checks.length) actions.append(button('Результаты · ' + site.checks.length, () => showFixes(site.name), 'btn btn-secondary'));
+        if (!archive && site.routes.length) actions.append(button('Входящие запросы',() => traffic(site.name),'btn site-traffic'));
+        if (actions.childElementCount) box.append(actions);
+        const issues = issuesFor(site);
+        if (issues.length) {
+            box.append(node('h3','Требуют действий · ' + issues.length));
+            for (const row of issues.slice(0,3)) {
+                const item = node('details',undefined,'site-issue');
+                const title = node('summary',row.title);
+                const level = node('small',levels[row.level] + ' · ' + row.source);
+                level.dataset.level = row.level;
+                title.append(level);
+                item.append(title,checkFacts(row));
+                if (row.at || row.scope) item.append(node('p',[row.scope,row.at && stamp(row.at)].filter(Boolean).join(' · '),'audit-muted'));
+                box.append(item);
+            }
+            if (issues.length > 3) box.append(button('Все замечания · ' + issues.length, () => showFixes(site.name,false,true)));
+        } else {
+            const unknown = site.checks.filter(r => r.level === 'unknown').length;
+            box.append(node('p',!site.checks.length ? 'Проверок пока нет' : unknown ?
+                'Недостаточно данных по ' + unknown + ' из ' + site.checks.length + ' проверок' :
+                'В доступных результатах нет замечаний','site-clear'));
+        }
+        box.append(node('h3','Связи и источники'));
         const dl = node('dl',undefined,'map-facts');
         const fact = (key, value) => dl.append(node('dt',key),node('dd',value));
         const evidence=RouterDomains.sources(site);
@@ -306,6 +298,11 @@
         if (!site.routes.length) fact('Маршрут','Для этого имени в Router нет правила');
         if (site.routes.length && !site.addresses.some(a => a.checkedAt)) fact('Проверка HTML','Нет подходящего ответа за последние сутки');
         box.append(dl);
+        box.append(button(list ? '↑ К списку' : '↑ К графу',() => {
+            $('map-workspace').scrollIntoView({block:'start'});
+            map.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+        },'audit-link site-back'));
+        box.scrollTop = 0;
     }
     $('map-search').oninput = $('map-filter').onchange = () => { exactSite=''; mapPage = 0; renderMap(); };
     $('map-format').onclick = () => { treeOpen=false; list=true; renderMap(); };
@@ -332,14 +329,14 @@
     });
     $('map-reset').onclick = () => searchFor('');
     $('map-import').onclick = () => jump('data');
-    small.onchange = () => { list = small.matches; renderMap(); };
 
-    function showFixes(domain = '', subtree = false) {
+
+    function showFixes(domain = '', subtree = false, issuesOnly = false) {
         fixDomain = domain;
         branchFixes = subtree;
         $('fix-query').value = '';
         $('fix-source').value = '';
-        $('fix-filter').value = domain ? 'all' : 'issues';
+        $('fix-filter').value = domain && !issuesOnly ? 'all' : 'issues';
         fixPage = 0;
         renderFixes();
         jump('fixes');
@@ -360,6 +357,7 @@
             ...['unknown','info','ok'].map(level => levels[level] + ' ' + scoped.filter(r => r.level === level).length)].join('  ·  ');
         container.replaceChildren();
         if (fixDomain) container.append(button((branchFixes?'Ветвь ':'') + fixDomain + '  ×  Снять фильтр', () => {fixDomain=''; branchFixes=false;fixPage=0; renderFixes();}));
+        if (fixDomain && !branchFixes) container.append(button('На карту сайта',() => openSite(fixDomain),'audit-link fix-back'));
         if (!rows.length) container.append(node('p','Нет результатов по выбранным условиям. Проверьте охват в фильтре «Все результаты».','audit-blank'));
         const size = 25;
         fixPage = Math.max(0, Math.min(fixPage, Math.ceil(rows.length/size)-1));
@@ -372,11 +370,8 @@
             const change = row.change === 'fixed' ? 'Исправлено' : row.change === 'new' ? 'Ухудшение' : '';
             subject.append(node('strong',row.title), node('small',[change, row.domain, row.scope, row.at && stamp(row.at)].filter(Boolean).join(' · ')));
             title.append(level,subject,node('span',row.source,'audit-muted'));
-            const facts = node('dl',undefined,'map-facts');
-            for (const [label, value] of [['Основание',row.evidence],['Что изменить',row.fix],['Как проверить',row.verify]]) {
-                if (value) facts.append(node('dt',label),node('dd',value));
-            }
-            details.append(title,facts);
+            details.append(title,checkFacts(row));
+            if (row.domain) details.append(button('На карту · ' + row.domain,() => openSite(row.domain)));
             container.append(details);
         }
         paginate($('fix-pager'),fixPage,size,rows.length,i => {
@@ -659,8 +654,11 @@
     // Keep an open map current when a new observation arrives. This only
     // refreshes the admin data, and stops when the tab isn't visible.
     setInterval(() => {
-        if (['map','hosts'].includes(current) && !document.hidden && !$('host-list').contains(document.activeElement) && !archive && !$('domain-root').matches(':focus') && !$('domain-panel').contains(document.activeElement) && !$('map-graph').contains(document.activeElement) &&
-            !$('map-detail').contains(document.activeElement)) refresh();
+        if (archive || document.hidden || !['map','hosts'].includes(current)) return;
+        if ($('host-list').contains(document.activeElement)) return;
+        if (current === 'map' && ($('domain-root').matches(':focus') || $('domain-panel').contains(document.activeElement) ||
+            $('map-workspace').contains(document.activeElement) || document.querySelector('.site-issue[open]'))) return;
+        refresh();
     }, 60000);
     refresh();
 })();

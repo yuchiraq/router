@@ -10,20 +10,22 @@
     <link rel="stylesheet" href="/static/diagnostics.css?v=3">
     <script src="/static/panel.js?v=5" defer></script>
     <script src="/static/design.js?v=5" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-map.css?v=4">
+    <link rel="stylesheet" href="/static/diagnostics-map.css?v=5">
     <script src="/static/diagnostics-zone.js?v=2" defer></script>
     <script src="/static/diagnostics-import.js?v=1" defer></script>
     <script src="/static/diagnostics-model.js?v=4" defer></script>
     <script src="/static/diagnostics-assets.js?v=3" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
     <script src="/static/diagnostics-domains.js?v=1" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-history.css?v=2">
-    <link rel="stylesheet" href="/static/diagnostics-visits.css?v=1">
-    <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=1">
-    <script src="/static/diagnostics-map.js?v=6" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-history.css?v=3">
+    <link rel="stylesheet" href="/static/diagnostics-visits.css?v=2">
+    <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=2">
+    <link rel="stylesheet" href="/static/diagnostics-workspace.css?v=1">
+    <script src="/static/diagnostics-graph.js?v=1" defer></script>
+    <script src="/static/diagnostics-map.js?v=7" defer></script>
     <script src="/static/diagnostics-world.js?v=1" defer></script>
-    <script src="/static/diagnostics-visits.js?v=1" defer></script>
-    <script src="/static/diagnostics-history.js?v=2" defer></script>
+    <script src="/static/diagnostics-visits.js?v=2" defer></script>
+    <script src="/static/diagnostics-history.js?v=3" defer></script>
     <script src="/static/diagnostics.js?v=3" defer></script>
 </head>
 <body>
@@ -51,6 +53,84 @@
         <p id="geo-status" class="audit-muted" role="status" hidden></p>
         <p id="audit-time" class="audit-muted" role="status">Загрузка данных Router…</p>
     </div>
+    <div id="archive-bar" class="audit-bar" hidden>
+        <strong id="archive-label"></strong>
+        <button class="btn btn-secondary" type="button" id="archive-close">К текущей карте</button>
+    </div>
+    <p class="audit-alert" id="audit-error" role="alert" hidden></p>
+    <section id="audit-map" role="tabpanel" aria-labelledby="tab-map">
+        <div class="audit-counts" id="audit-counts"></div>
+        <div class="map-toolbar">
+            <div class="audit-bar domain-viewbar">
+                <div class="domain-switch" role="group" aria-label="Вид карты">
+                    <button type="button" id="map-links" aria-pressed="true">Граф</button>
+                    <button type="button" id="map-domains" aria-pressed="false">Поддомены</button>
+                    <button type="button" id="map-format" aria-pressed="false">Список</button>
+                </div>
+                <button type="button" class="audit-link" id="domain-back" hidden>← К дереву доменов</button>
+                <button type="button" class="audit-link" id="map-import">+ DNS-зона</button>
+            </div>
+            <div class="audit-tools">
+                <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
+                    <input class="form-control" id="map-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="512" placeholder="Поиск по IP, домену или сервису" aria-label="Поиск по IP, домену или сервису">
+                </label>
+                <select id="map-filter" class="form-control" aria-label="Отбор доменов">
+                    <option value="all">Все домены</option><option value="flagged">IP есть в журнале</option><option value="issues">Есть замечания</option><option value="observed">Был трафик</option>
+                    <option value="no-route">Без маршрута</option><option value="no-ip">Без адреса</option>
+                </select>
+                <button type="button" class="btn btn-secondary" id="map-reset" hidden>Сбросить</button>
+            </div>
+        </div>
+        <div id="domains-head" hidden>
+            <form id="domain-form" class="audit-bar">
+                <label for="domain-root">Корневой домен</label>
+                <input id="domain-root" type="text" list="domain-suggestions" class="form-control" autocomplete="off" spellcheck="false" maxlength="253" placeholder="example.org">
+                <datalist id="domain-suggestions"></datalist>
+                <button type="submit" class="btn">Показать</button>
+            </form>
+            <div class="audit-actions" id="domain-zones"></div>
+            <div class="audit-bar">
+                <p class="audit-muted" id="domain-hint" role="status"></p>
+                <button class="audit-link" type="button" id="domain-checks">Результаты всей ветви</button>
+            </div>
+        </div>
+        <div id="domain-panel" hidden>
+            <div class="domain-main">
+                <div id="domain-outline">
+                    <div class="audit-bar domain-title"><strong>Дерево имён</strong><button class="audit-link" id="domain-expand" type="button">Свернуть ветви</button></div>
+                    <div id="domain-nodes"></div>
+                    <div id="domain-pager" class="audit-pager"></div>
+                </div>
+                <aside id="domain-card" aria-label="Данные выбранного домена"></aside>
+            </div>
+            <p class="audit-muted">Источник имён — маршруты, локальные сертификаты, DNS-зоны и история Router. Открытие ветви не отправляет запросов на сайты. Шаблоны со звёздочкой показаны отдельно от подтверждённых имён.</p>
+        </div>
+        <div id="map-workspace" hidden>
+            <div class="map-frame" id="map-frame">
+                <div id="graph-tools" hidden>
+                    <div class="graph-key" aria-label="Обозначения">
+                        <span class="key-address">IP</span><span class="key-domain">Домен</span><span class="key-service">Сервис</span><span class="key-issue">Замечания</span>
+                    </div>
+                    <div class="graph-controls" role="group" aria-label="Вид графа">
+                        <button type="button" id="graph-focus" aria-pressed="false" title="Оставить связи выбранного сайта">Только этот сайт</button>
+                        <button type="button" id="graph-zoom-out" aria-label="Уменьшить масштаб">−</button>
+                        <button type="button" id="graph-fit" title="Сбросить масштаб и вернуться к выбранному сайту" aria-label="Сбросить масштаб и вернуться к выбранному сайту">100%</button>
+                        <button type="button" id="graph-zoom-in" aria-label="Увеличить масштаб">+</button>
+                    </div>
+                </div>
+                <div class="map-viewport" id="map-viewport">
+                    <div id="map-graph" role="group" aria-label="Связи сайтов Router"></div>
+                </div>
+                <div class="audit-blank" id="map-empty" hidden></div>
+                <p id="graph-limit" class="audit-muted" hidden></p>
+                <div class="audit-pager" id="map-pager"></div>
+            </div>
+            <aside id="map-detail" aria-label="Выбранный сайт" tabindex="-1"></aside>
+        </div>
+        <div class="audit-caption">
+            <p class="audit-muted">Выберите домен, чтобы открыть его карточку. Нажмите на IP или сервис, чтобы найти связанные сайты. Адрес входа Router может отличаться от DNS. Общий IP не подтверждает общего владельца.</p>
+        </div>
+    </section>
     <section class="review-console" id="review-console" aria-label="Автоматическая проверка">
         <div class="audit-bar">
             <div class="review-status"><h2>Самопроверка Router</h2>
@@ -73,68 +153,6 @@
                 </table>
             </div>
         </details>
-    </section>
-    <div id="archive-bar" class="audit-bar" hidden>
-        <strong id="archive-label"></strong>
-        <button class="btn btn-secondary" type="button" id="archive-close">К текущей карте</button>
-    </div>
-    <p class="audit-alert" id="audit-error" role="alert" hidden></p>
-    <section id="audit-map" role="tabpanel" aria-labelledby="tab-map">
-        <div class="audit-counts" id="audit-counts"></div>
-        <div class="audit-bar domain-viewbar">
-            <div class="domain-switch" role="group" aria-label="Вид карты">
-                <button type="button" id="map-links" aria-pressed="true">Связи</button>
-                <button type="button" id="map-domains" aria-pressed="false">Поддомены</button>
-                <button type="button" id="map-format" aria-pressed="false">Список</button>
-            </div>
-            <button type="button" class="audit-link" id="domain-back" hidden>← К дереву доменов</button>
-            <button type="button" class="audit-link" id="map-import">Добавить DNS-зону</button>
-        </div>
-        <div id="domains-head" hidden>
-            <form id="domain-form" class="audit-bar">
-                <label for="domain-root">Корневой домен</label>
-                <input id="domain-root" type="text" list="domain-suggestions" class="form-control" autocomplete="off" spellcheck="false" maxlength="253" placeholder="example.org">
-                <datalist id="domain-suggestions"></datalist>
-                <button type="submit" class="btn">Показать</button>
-            </form>
-            <div class="audit-actions" id="domain-zones"></div>
-            <div class="audit-bar">
-                <p class="audit-muted" id="domain-hint" role="status"></p>
-                <button class="audit-link" type="button" id="domain-checks">Результаты всей ветви</button>
-            </div>
-        </div>
-        <div class="audit-tools">
-            <label class="audit-search"><span class="icon" style="--icon:url(/static/icons/search.svg)" aria-hidden="true"></span>
-                <input class="form-control" id="map-search" type="search" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="512" placeholder="IP, домен или сервис" aria-label="Поиск по IP, домену или сервису">
-            </label>
-            <select id="map-filter" class="form-control" aria-label="Отбор доменов">
-                <option value="all">Все домены</option><option value="flagged">IP есть в журнале</option><option value="issues">Есть замечания</option><option value="observed">Был трафик</option>
-                <option value="no-route">Без маршрута</option><option value="no-ip">Без адреса</option>
-            </select>
-            <button type="button" class="btn btn-secondary" id="map-reset" hidden>Сбросить</button>
-        </div>
-        <div id="domain-panel" hidden>
-            <div class="domain-main">
-                <div id="domain-outline">
-                    <div class="audit-bar domain-title"><strong>Дерево имён</strong><button class="audit-link" id="domain-expand" type="button">Свернуть ветви</button></div>
-                    <div id="domain-nodes"></div>
-                    <div id="domain-pager" class="audit-pager"></div>
-                </div>
-                <aside id="domain-card" aria-label="Данные выбранного домена"></aside>
-            </div>
-            <p class="audit-muted">Источник имён — маршруты, локальные сертификаты, DNS-зоны и история Router. Открытие ветви не отправляет запросов на сайты. Шаблоны со звёздочкой показаны отдельно от подтверждённых имён.</p>
-        </div>
-        <div class="map-frame" id="map-frame">
-            <div class="map-viewport" id="map-viewport">
-                <div id="map-graph"></div>
-            </div>
-            <div class="audit-blank" id="map-empty" hidden></div>
-            <div class="audit-pager" id="map-pager"></div>
-        </div>
-        <div class="audit-caption">
-            <p class="audit-muted">Поиск по данным Router и вашим файлам. Адрес приёма соединений может отличаться от DNS из-за NAT или CDN. Общий IP не подтверждает общего владельца.</p>
-        </div>
-        <div id="map-detail"></div>
     </section>
     <section id="audit-fixes" role="tabpanel" aria-labelledby="tab-fixes" hidden>
         <div class="audit-section">

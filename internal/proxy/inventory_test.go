@@ -46,7 +46,7 @@ func TestMapObservesOnlyAlreadyForwardedResponses(t *testing.T) {
 	}
 	for range 3 {
 		obs := s.All()[0].Traffic.Snapshot(time.Now())
-		if len(obs) != 1 || obs[0].IP != "192.0.2.80" || len(obs[0].Checks) != 6 {
+		if len(obs) != 1 || obs[0].IP != "192.0.2.80" || len(obs[0].Checks) != 11 {
 			t.Fatal(obs)
 		}
 		data, err := json.Marshal(obs)

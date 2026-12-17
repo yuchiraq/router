@@ -2,6 +2,9 @@
 #audit-history :is(h2,h3,h4,p) {margin:0;overflow-wrap:anywhere}
 #audit-history h2 {font:550 16px/1.45 var(--display);letter-spacing:-.03em}
 #geo-warning {margin-bottom:16px!important}
+.geo-site {display:flex;align-items:center;flex-wrap:wrap;gap:2px 18px;padding:8px 14px;background:var(--brand-soft);border-left:3px solid var(--violet);border-radius:4px}
+.geo-site strong {margin-right:auto;overflow-wrap:anywhere}
+#audit-history.geo-switching>:not(.geo-site,#geo-warning) {display:none}
 .geo-frame,.geo-detail {display:grid;grid-template-columns:minmax(0,2.1fr) minmax(275px,1fr);background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .geo-atlas {background:radial-gradient(circle,color-mix(in srgb,var(--muted) 17%,transparent) .75px,transparent 1px) 0 0/14px 14px; padding:16px 20px;display:grid;align-content:space-between}
 .geo-controls,.geo-legend,.geo-key {display:flex;align-items:center;gap:7px}

@@ -21,7 +21,7 @@ func TestReleaseChecksInstalledFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := releaseChecks("")
-	want := []string{"release.assets", "release.dependencies", "release.permissions"}
+	want := []string{"release.assets", "release.dependencies", "release.permissions", "history.permissions"}
 	if len(checks) != len(want) || checks[0].Level != "ok" {
 		t.Fatal(checks)
 	}

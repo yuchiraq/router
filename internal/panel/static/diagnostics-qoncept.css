@@ -247,15 +247,6 @@ button,a { -webkit-tap-highlight-color:transparent }
 .domain-switch button[aria-pressed=true] { color:var(--ink); background:var(--bg); box-shadow:0 0 0 1px var(--line) }
 .domain-select:hover:not([aria-pressed=true]),.map-list-row:hover:not([aria-pressed=true]),
 .diagnostics-table tbody tr:hover,.diagnostics-history button:hover { background:var(--brand-soft) }
-#map-graph:not(.map-list) {
-    background:
-        radial-gradient(var(--line) .7px,transparent 1px) 0 0/24px 24px,
-        radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--violet) 6%,transparent),transparent 70%),
-        var(--bg);
-}
-.map-column h3 { font-weight:700; font-size:11px; letter-spacing:1px; text-transform:uppercase }
-.map-node { border-radius:6px; box-shadow:none }
-.map-node:hover,.map-host[aria-pressed=true] { box-shadow:none }
 .map-frame,#domain-card,#domain-outline,#ip-compare,.host-server { border-radius:6px }
 .diagnostics-page .audit-section h2,.diagnostics-section-heading h2,.diagnostics-history h2 {
     font-size:clamp(19px,1.8vw,23px);

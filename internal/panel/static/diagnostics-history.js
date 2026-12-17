@@ -54,6 +54,17 @@
         }
     }
 
+    // traffic.targets contains only routed hosts. DNS records, aliases and
+    // partial name matches are never evidence that this IP visited a site.
+    function siteScope(items, domain) {
+        const targets=new Set(items.flatMap(r=>r.traffic.targets || []));
+        if (!domain) return {items,targets};
+        // Keep the option selected even if the period or a filter excludes
+        // every visit. Never silently fall back to another site's traffic.
+        targets.add(domain);
+        return {items:items.filter(r=>r.traffic.targets?.includes(domain)),targets};
+    }
+
     function regions(items) {
         const byCode = new Map();
         for (const row of items) {
@@ -66,7 +77,7 @@
     }
 
     if (typeof document==='undefined') {
-        globalThis.RouterHistoryModel={index,match,regions};
+        globalThis.RouterHistoryModel={index,match,regions,siteScope};
         return;
     }
     const $ = id=>document.getElementById('geo-'+id);
@@ -92,7 +103,18 @@
     const paths=new Map();
     const map=$('map');
     const svg='http://www.w3.org/2000/svg';
-    let data, model, selected='', region='', page=0, busy=false, deepLink='';
+    let data, model, selected='', region='', page=0, busy=false, deepLink='', site='';
+    const scope=node('div',undefined,'geo-site');
+    const scopeLabel=node('strong');
+    const clearSite=btn('Все сайты',()=>{
+        setSite('');
+        if (section.classList.contains('geo-switching')) return load();
+        render();
+        $('search').focus();
+    });
+    scope.hidden=true;
+    scope.append(scopeLabel,btn('Карточка сайта',()=>RouterVisits.openSite(site)),clearSite);
+    section.prepend(scope);
     let zoom=1, centerX=500, centerY=250, drag, moved=false;
     const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
     function view(z, x=centerX, y=centerY) {
@@ -167,8 +189,7 @@
         if (region && innerWidth<=760) $('list-title').scrollIntoView({block:'start'});
     }
 
-    function options(el, label, values) {
-        const old=el.value;
+    function options(el, label, values, old=el.value) {
         el.replaceChildren(new Option(label,''));
         for (const v of [...values].sort()) el.add(new Option(v,v));
         el.value=values.has(old) ? old : '';
@@ -215,9 +236,12 @@
         const box=$('focus');
         box.replaceChildren();
         listing(row);
-        RouterVisits.show(row?.ip || '',Number($('days').value),reloadGraph,$('target').value);
+        RouterVisits.show(row?.ip || '',Number($('days').value),reloadGraph,site);
         reloadGraph=false;
-        if (!row) {box.append(node('p','Выберите адрес из списка.','audit-muted'));return;}
+        if (!row) {
+            if (!site) box.append(node('p','Выберите адрес из списка.','audit-muted'));
+            return;
+        }
         const s=row.state;
         box.append(node('h3',row.ip),node('p',RouterAssets.describe(row.g),'audit-muted'));
         const badge=s.banned ? (s.auto ? 'Автоблокировка' : 'Заблокирован вручную') : 'Сейчас не заблокирован';
@@ -240,9 +264,9 @@
             box.append(names);
         }
         if(row.traffic.count) {
-            box.append(btn('Открыть граф запросов · '+row.traffic.count,()=>$('intel').scrollIntoView({block:'start'})));
+            box.append(btn(site ? 'Запросы к '+site : 'Открыть граф запросов · '+row.traffic.count,()=>$('intel').scrollIntoView({block:'start'})));
         }
-        box.append(node('h4','События за период · '+row.events.length));
+        box.append(node('h4','События IP за период · '+row.events.length));
         if (!row.events.length) box.append(node('p','За этот период событий нет. Текущее состояние взято из журнала Router.','audit-muted'));
         const log=node('ol');
         let offset=0;
@@ -286,7 +310,13 @@
         selected=active?.ip || '';
         const list=$('ips');
         list.replaceChildren();
-        if (!rows.length) list.append(node('p','Адресов по этим условиям нет.','audit-blank'));
+        if (!rows.length) {
+            const empty=data.trafficUnavailable || data.unavailable ? 'Журнал запросов недоступен.' :
+                'За выбранный период с учётом фильтров нет запросов к '+site+'.';
+            const message=node('div',site ? empty : 'Адресов по этим условиям нет.','audit-blank');
+            if (site) message.append(node('br'),btn('Вернуться к сайту',()=>RouterVisits.openSite(site)));
+            list.append(message);
+        }
         for (const row of visible){
             const button=btn(undefined,()=>{
                 selected=row.ip;
@@ -297,10 +327,11 @@
             const left=node('span');
             left.append(node('strong',row.ip),node('small',[country(row.g),row.g.org || (row.g.asn?'AS'+row.g.asn:'')].filter(Boolean).join(' · ')));
             if(row.hits.length) left.append(node('small',row.hits.map(h=>h.name).join(' · '),'geo-hit-text'));
-            if(row.traffic.targets?.length) left.append(node('small','→ '+row.traffic.targets.slice(0,2).join(' · ')+(row.traffic.targets.length>2?' +'+(row.traffic.targets.length-2):''),'geo-domain'));
+            if(site) left.append(node('small','→ '+site,'geo-domain'));
+            else if(row.traffic.targets?.length) left.append(node('small','→ '+row.traffic.targets.slice(0,2).join(' · ')+(row.traffic.targets.length>2?' +'+(row.traffic.targets.length-2):''),'geo-domain'));
             if(row.names.size) left.append(node('small','DNS · '+[...row.names].slice(0,2).join(' · ')+(row.names.size>2?' +'+(row.names.size-2):''),'geo-domain'));
             const right=node('span');
-            const status=row.state.banned?'В бане':row.events.some(ban)?'Был бан':row.traffic.count?'Запросов · '+row.traffic.count:row.state.hits?'Отмечено · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
+            const status=row.state.banned?'В бане':row.events.some(ban)?'Был бан':site?'Активность IP':row.traffic.count?'Запросов · '+row.traffic.count:row.state.hits?'Отмечено · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
             right.append(node('b',status,row.state.banned?'geo-blocked':''),node('small',date(row.last)));
             button.append(left,right);
             button.setAttribute('aria-pressed',String(selected===row.ip));
@@ -316,18 +347,17 @@
     }
 
     function render() {
-        if (!model) return;
+        if (!model || section.hidden || section.classList.contains('geo-switching')) return;
         const query=$('search').value.trim().toLowerCase();
         const filter=$('filter').value;
-        const items=model.items.filter(r=>missingIP ? r.ip===missingIP : match(r,filter,query));
+        const filtered=model.items.filter(r=>missingIP ? r.ip===missingIP : match(r,filter,query));
+        const {items,targets}=siteScope(filtered,site);
+        options($('target'),'Все наши сайты',targets,site);
+        $('target').hidden=!targets.size;
         const list=regions(items);
         if (!list.some(c=>c.code===region)) region='';
         draw(list);
         let rows=region ? items.filter(r=>r.code===region) : items;
-        const targets=new Set(rows.flatMap(r=>r.traffic.targets || []));
-        options($('target'),'Все наши сайты',targets);
-        $('target').hidden=!targets.size;
-        if ($('target').value) rows=rows.filter(r=>r.traffic.targets?.includes($('target').value));
         const roots=new Set(), names=new Set();
         for (const row of rows) {
             for(const name of row.names) {
@@ -344,7 +374,10 @@
         $('name').hidden=!root;
         if (root) rows=rows.filter(r=>$('name').value ? r.names.has($('name').value) : [...r.names].some(n=>branch.has(n)));
         $('list-title').textContent='Адреса · '+rows.length;
-        $('traffic-count').textContent='Входящие запросы · '+items.reduce((sum,r)=>sum+(r.traffic.count||0),0).toLocaleString('ru-RU');
+        // The summary provides only an IP-wide count. The filtered total is
+        // supplied separately by the selected IP's request journal.
+        $('traffic-count').hidden=!!site;
+        if (!site) $('traffic-count').textContent='Входящие запросы · '+items.reduce((sum,r)=>sum+(r.traffic.count||0),0).toLocaleString('ru-RU');
         $('listed-count').textContent='IP в списках угроз · '+items.filter(r=>r.hits.length).length.toLocaleString('ru-RU');
         const metrics=[
             ['Уникальные IP',items.length],
@@ -358,7 +391,7 @@
             return el;
         }));
         const starts=model.starts.filter(e=>e.domain?.includes(query));
-        $('starts').hidden=!starts.length || !!region || !['all','check'].includes(filter) || !!root;
+        $('starts').hidden=!starts.length || !!site || !!region || !['all','check'].includes(filter) || !!root;
         $('starts').querySelector('summary').textContent='Запуски без сохранённого результата · '+starts.length;
         $('starts').querySelector('ul').replaceChildren(...starts.map(e=>node('li',date(e.at)+' · '+e.domain)));
         results(rows);
@@ -367,15 +400,23 @@
         page=0;
         missingIP='';
         selected='';
-        $('target').value=$('root').value=$('name').value='';
+        $('root').value=$('name').value='';
     }
-    function reset() {
+    function setSite(domain) {
         resetList();
+        site=domain;
+        scope.hidden=!site;
+        scopeLabel.textContent=site ? 'IP, обращавшиеся к '+site : '';
+    }
+    function reset(domain='') {
+        setSite(domain);
         region=deepLink=$('search').value='';
-        $('days').value='90';
         $('filter').value='all';
         view(1);
-        if (data) model=index(data,90);
+        if (!domain) {
+            $('days').value='90';
+            if (data) model=index(data,90);
+        }
     }
     $('reset').onclick=()=>{reset();if(data?.trafficDays!==90) load();else render();};
     $('days').onchange=()=>{
@@ -383,7 +424,8 @@
         load();
     };
     $('search').oninput=$('filter').onchange=()=>{ resetList();render(); };
-    $('target').onchange=$('root').onchange=$('name').onchange=()=>{page=0;render();};
+    $('target').onchange=()=>{setSite($('target').value);render();};
+    $('root').onchange=$('name').onchange=()=>{page=0;render();};
     $('sources-toggle').onclick=()=>{
         $('sources').hidden=!$('sources').hidden;
         $('sources-toggle').setAttribute('aria-expanded',String(!$('sources').hidden));
@@ -406,10 +448,13 @@
     }
     async function load() {
         if (busy) return;
+        const period=$('days').value;
         busy=$('days').disabled=$('refresh').disabled=$('import').disabled=$('reset').disabled=true;
         $('status').textContent='Загружаем историю…';
         try {
-            data=await request();
+            const fresh=await request();
+            if (section.hidden || period!==$('days').value) return;
+            data=fresh;
             const alerts=[];
             if(data.unavailable) alerts.push('База истории недоступна. Показан текущий журнал Router.');
             else if(data.trafficUnavailable) alerts.push('Журнал входящих запросов сейчас недоступен.');
@@ -419,19 +464,27 @@
             sourceList();
             reloadGraph=true;
             model=index(data,Number($('days').value));
+            section.classList.remove('geo-switching');
             render();
             $('status').textContent='Данные на '+date(data.now);
             if (pendingScroll && !section.hidden) {
                 pendingScroll=false;
-                const target=selected ? $('intel') : $('list-title');
-                requestAnimationFrame(()=>target.scrollIntoView({block:'start'}));
+                const target=!site && selected ? $('intel') : $('list-title');
+                requestAnimationFrame(()=>{
+                    if (section.hidden || busy) return;
+                    if (site) $('target').focus({preventScroll:true});
+                    target.scrollIntoView({block:'start'});
+                });
             }
         } catch(e) {
+            if (section.hidden || period!==$('days').value) return;
             warn(RouterUI.errorMessage(e));
             $('status').textContent=data?'Последнее обновление · '+date(data.now):'Нет данных';
         } finally {
             busy=$('days').disabled=$('refresh').disabled=$('reset').disabled=false;
+            clearSite.disabled=false;
             $('import').disabled=!!data?.unavailable;
+            if (!section.hidden && period!==$('days').value) load();
         }
     }
     $('refresh').onclick=load;
@@ -465,9 +518,25 @@
         document.getElementById('tab-history').click();
 
     }
+    // The tab switch starts loading the current period before this event.
+    // Apply the newest selection to that request, never to the previous IP.
+    window.addEventListener('router-site-traffic',event=>{
+        const domain=RouterZone.normalizeHost(event.detail?.domain);
+        if (!domain || section.hidden) return;
+        reset(domain);
+        pendingScroll=true;
+        RouterVisits.show('',Number($('days').value));
+        section.classList.add('geo-switching');
+        clearSite.disabled=true;
+        warn();
+        if (!busy) load();
+    });
     window.addEventListener('router-audit-mode',()=>{
         $('actions').hidden=$('status').hidden=section.hidden;
-        if(section.hidden)RouterVisits.show('',90);
+        if(section.hidden) {
+            pendingScroll=false;
+            RouterVisits.show('',90);
+        }
         heading.textContent=section.hidden ? initial : 'География и история';
         if (!section.hidden) {
             if (!location.hash.startsWith('#history')) history.replaceState(null,'','#history');

@@ -39,7 +39,8 @@ func ReviewHTML(h http.Header) []Check {
 func exceedsBudget(h http.Header) bool {
 	budget := 64 << 10
 	for _, name := range []string{"Strict-Transport-Security", "X-Content-Type-Options", "Content-Security-Policy",
-		"Content-Security-Policy-Report-Only", "X-Frame-Options", "Referrer-Policy", "Set-Cookie"} {
+		"Content-Security-Policy-Report-Only", "X-Frame-Options", "Referrer-Policy", "Set-Cookie",
+		"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"} {
 		for _, line := range h.Values(name) {
 			budget -= len(name) + len(line) + 4
 			if budget < 0 {
@@ -51,8 +52,10 @@ func exceedsBudget(h http.Header) bool {
 }
 
 func reviewHeaders(h http.Header) []Check {
-	scripts, frames := reviewCSP(h)
-	return []Check{reviewHSTS(h), reviewNosniff(h), scripts, frames, reviewReferrer(h), reviewCookies(h)}
+	scripts, frames, targets := reviewCSP(h)
+	return []Check{reviewHSTS(h), reviewNosniff(h), scripts, frames, reviewReferrer(h), reviewCookies(h),
+		assessTarget("base-uri", targets.base), assessTarget("form-action", targets.forms),
+		assessTarget("object-src", targets.objects), reviewCORS(h), reviewCookiePrefixes(h)}
 }
 
 func (c Check) result(level, evidence string) Check {
@@ -128,7 +131,8 @@ func reviewNosniff(h http.Header) Check {
 	return c.result("low", "X-Content-Type-Options отсутствует или первое значение отличается от nosniff.")
 }
 
-func reviewCSP(h http.Header) (Check, Check) {
+func reviewCSP(h http.Header) (Check, Check, cspTargets) {
+	var targets cspTargets
 	scripts := Check{ID: "csp", Title: "Источники скриптов (CSP)",
 		Fix:    "Ограничьте script-src в Content-Security-Policy. Для встроенных скриптов используйте хеши или новый случайный nonce на каждый ответ.",
 		Verify: "Проверьте действующую политику и ошибки CSP в консоли браузера после загрузки страницы."}
@@ -148,6 +152,7 @@ func reviewCSP(h http.Header) (Check, Check) {
 					directives[parts[0]] = parts[1:]
 				}
 			}
+			targets.add(directives)
 			if list := directives["frame-ancestors"]; list != nil {
 				frameLists = append(frameLists, list)
 			}
@@ -163,7 +168,7 @@ func reviewCSP(h http.Header) (Check, Check) {
 			}
 		}
 	}
-	return assessScripts(scripts, h, scriptLists), assessFrames(frames, h, frameLists)
+	return assessScripts(scripts, h, scriptLists), assessFrames(frames, h, frameLists), targets
 }
 
 // Syntax only. The response headers cannot establish nonce entropy or reuse.

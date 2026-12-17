@@ -11,21 +11,25 @@ import (
 func TestReviewHTML(t *testing.T) {
 	headers := http.Header{
 		"Strict-Transport-Security": {`includeSubDomains; MAX-age = "31536000"; preload`},
-		"Content-Security-Policy":   {"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"},
+		"Content-Security-Policy":   {"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"},
 		"X-Content-Type-Options":    {" NoSniff "},
 		"Referrer-Policy":           {"unsafe-url", "strict-origin-when-cross-origin, unknown"},
-		"Set-Cookie":                {"private-name=private-value; Secure; HttpOnly; SameSite=Lax"},
+		"Set-Cookie":                {"__Secure-private-name=private-value; Secure; HttpOnly; SameSite=Lax"},
 	}
 	before := headers.Clone()
 	good, empty := ReviewHTML(headers), ReviewHTML(nil)
-	ids := []string{"hsts", "nosniff", "csp", "framing", "referrer", "cookies"}
+	ids := []string{"hsts", "nosniff", "csp", "framing", "referrer", "cookies", "csp.base", "csp.forms", "csp.objects", "cors", "cookie.prefix"}
 	if len(good) != len(ids) || len(empty) != len(ids) || !reflect.DeepEqual(before, headers) {
 		t.Fatal("inconsistent result count or input was changed")
 	}
 	for i, id := range ids {
 		a, b := good[i], empty[i]
-		if a.ID != id || b.ID != id || a.Scope != "" || a.Level != "ok" || b.Level == "ok" ||
-			a.Title == "" || a.Evidence == "" || a.Verify == "" || b.Evidence == "" || (b.Fix == "" && id != "cookies") {
+		want := "ok"
+		if id == "cors" {
+			want = "info"
+		}
+		if a.ID != id || b.ID != id || a.Scope != "" || a.Level != want || b.Level == "ok" ||
+			a.Title == "" || a.Evidence == "" || a.Verify == "" || b.Evidence == "" || (b.Fix == "" && id != "cookies" && id != "cookie.prefix" && id != "cors") {
 			t.Fatal(a, b)
 		}
 	}
@@ -93,7 +97,7 @@ func TestReviewHTMLRedactionAndCombinedHeaders(t *testing.T) {
 	if err != nil || strings.Contains(string(data), "private-") {
 		t.Fatal("could not safely serialize checks")
 	}
-	want := []string{"low", "low", "unknown", "low", "info", "medium"}
+	want := []string{"low", "low", "unknown", "low", "info", "medium", "info", "info", "info", "info", "info"}
 	for i, check := range checks {
 		if check.Level != want[i] {
 			t.Errorf("%s level %s, expected %s", check.ID, check.Level, want[i])

@@ -23,6 +23,7 @@ func releaseChecks(dependencySums string) []inventory.Check {
 		releaseAssetCheck("internal/panel"),
 		releaseDependencyCheck(info, dependencySums),
 		releasePermissionCheck(runtime.GOOS, os.Lstat),
+		historyPermissionCheck(runtime.GOOS, os.Lstat),
 	}
 }
 
@@ -253,6 +254,89 @@ func releasePermissionCheck(goos string, lstat func(string) (fs.FileInfo, error)
 			c.Level = "info"
 			c.Fix = "Уточните, нужны ли отсутствующие настройки. Повторите проверку после их первого сохранения."
 		}
+	}
+	return c
+}
+
+// Match the fixed paths in history.Open and reviewMonitor. Inspect only file
+// types and mode bits, never read the database, follow links or list the directory.
+func historyPermissionCheck(goos string, lstat func(string) (fs.FileInfo, error)) inventory.Check {
+	c := inventory.Check{ID: "history.permissions", Scope: "Router", Title: "Права на файлы истории Router",
+		Level:  "unknown",
+		Fix:    "Проверьте владельца и тип объектов. Для каталога history ожидается режим 0700, для базы, служебных файлов SQLite и diagnostics-history.json — 0600.",
+		Verify: "Убедитесь, что история доступна службе Router. Повторите самопроверку после сохранения сводки."}
+	if goos != "linux" {
+		c.Evidence = "Автоматическая проверка прав доступна только в Linux."
+		c.Fix = "Проверьте права на каталог истории, файлы SQLite и сводки средствами операционной системы."
+		return c
+	}
+
+	var checked, absent, unknown, broad, other []string
+	inspect := func(name string, want fs.FileMode, optional bool) bool {
+		st, err := lstat(name)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if !optional {
+				absent = append(absent, name)
+			}
+			return false
+		case err != nil || st == nil || st.Mode().Type() != want.Type():
+			unknown = append(unknown, name)
+			return false
+		}
+		mode := st.Mode()
+		switch {
+		case mode.Perm()&0077 != 0:
+			broad = append(broad, fmt.Sprintf("%s (%04o)", name, mode.Perm()))
+		case mode != want:
+			other = append(other, fmt.Sprintf("%s (%s)", name, mode))
+		default:
+			checked = append(checked, name)
+		}
+		return true
+	}
+	const db = "history/router.sqlite"
+	var foundDB bool
+	// Lstat does not protect intermediate path components. Never descend into
+	// a missing, inaccessible or linked history directory.
+	if inspect("history", fs.ModeDir|0700, false) {
+		foundDB = inspect(db, 0600, false)
+		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+			inspect(db+suffix, 0600, true)
+		}
+	}
+	// saveReviewHistory creates the summary only after collecting the checks.
+	inspect("diagnostics-history.json", 0600, false)
+
+	var notes []string
+	if len(checked) > 0 {
+		notes = append(notes, "Ожидаемые тип и права — "+strings.Join(checked, ", ")+".")
+	}
+	if len(absent) > 0 {
+		notes = append(notes, "Отсутствуют — "+strings.Join(absent, ", ")+".")
+	}
+	if len(unknown) > 0 {
+		notes = append(notes, "Недоступны или имеют другой тип — "+strings.Join(unknown, ", ")+".")
+	}
+	if len(other) > 0 {
+		notes = append(notes, "Нестандартный режим — "+strings.Join(other, ", ")+".")
+	}
+	if len(broad) > 0 {
+		notes = append(notes, "Есть права группы или других пользователей — "+strings.Join(broad, ", ")+".")
+	}
+	c.Evidence = strings.Join(notes, " ")
+	switch {
+	case len(broad) > 0:
+		c.Level = "medium"
+	case len(other) > 0:
+		c.Level = "low"
+	case !foundDB || len(unknown) > 0:
+		c.Level = "unknown"
+	case len(absent) > 0:
+		c.Level = "info"
+		c.Fix = "Сводка появляется после первой самопроверки. Если файл по-прежнему отсутствует, проверьте доступ службы на запись."
+	default:
+		c.Level, c.Fix = "ok", ""
 	}
 	return c
 }
