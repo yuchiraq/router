@@ -41,7 +41,8 @@
         for (const check of current.values()) {
             if (check.id !== 'routes.transport' || !detailed) add('', 'Router', check);
         }
-        for (const {domain, source, checks} of reports) {
+        for (const {domain, source, checks} of globalThis.RouterWP?.compare(reports) ?? reports) {
+            if (domain) get(domain);
             for (const check of checks) add(domain, source, check);
         }
         for (const route of routes) {
@@ -266,7 +267,7 @@
         }
         for (const row of data.checks) {
             if (!row || !levels.includes(row.level) || !optionalDate(row.at) ||
-                !['Router','Сервис','HTML','DNS','TLS','npm audit','Trivy'].includes(row.source) ||
+                !['Router','Сервис','HTML','DNS','TLS','npm audit','Trivy','WPProbe','WP-CLI','Wapiti'].includes(row.source) ||
                 !['domain','scope','id','title','fix','verify','evidence'].every(k => typeof row[k] === 'string' && row[k].length <= 4096) ||
                 row.domain && !domains.has(row.domain)) invalid();
             checks.push(row);

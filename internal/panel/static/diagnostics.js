@@ -69,6 +69,12 @@
                 const addr=element('dd',ip);
                 appendIP(addr,ip);
                 if (!assets.os(ip)) addr.append(element('div','ОС неизвестна','asset-meta'));
+                if (assets.normalize(ip)) {
+                    const review=element('button','Веб-аудит IP →','audit-link address-review');
+                    review.type='button';
+                    review.onclick=()=>window.dispatchEvent(new CustomEvent('router-ip-review',{detail:{ip}}));
+                    addr.append(review);
+                }
                 addresses.append(element('dt',result.testedAddresses.includes(ip) ? 'Проверен' : 'Адрес DNS'),addr);
             }
             for (const item of result.web) {

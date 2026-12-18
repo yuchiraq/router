@@ -138,14 +138,50 @@
             $('map-detail').scrollIntoView({block:'start'});
         }
     }
-    function searchFor(value) {
+    function searchFor(value, keepSite=false) {
         exactSite='';
         $('map-search').value = value;
         $('map-filter').value = 'all';
         mapPage = 0;
-        renderMap();
+        renderMap(keepSite);
         $('map-search').focus();
     }
+    function showResults(domain,source='') {
+        showFixes(domain);
+        $('fix-filter').value = 'all';
+        $('fix-source').value = source;
+        renderFixes();
+    }
+    function addReport(domain) {
+        if (archive) return;
+        jump('data');
+        const scope=$('report-scope');
+        scope.querySelector('[data-address]')?.remove();
+        if (assets.normalize(domain) && !model.sites.some(s=>s.name===domain)) {
+            const option = new Option('Только IP · '+domain,domain);
+            option.dataset.address='1';
+            scope.append(option);
+        }
+        scope.value = domain;
+        $('report-message').textContent = '';
+        $('report-import').scrollIntoView({block:'center'});
+        document.querySelector('[data-file="report-file"]').focus({preventScroll:true});
+    }
+    const webAudit = RouterSiteAudit.mount({node,button,showResults,addReport,selectSite(name) {
+        selected=name;
+        renderMap(true);
+        $('ip-review').querySelector('select')?.focus({preventScroll:true});
+    }});
+    function openIP(value) {
+        if (archive || !assets.normalize(value)) return;
+        treeOpen=false;
+        jump('map');
+        selected=RouterZone.normalizeHost(value);
+        searchFor(value,true);
+        $('ip-review').focus({preventScroll:true});
+        $('ip-review').scrollIntoView({block:'start'});
+    }
+    window.addEventListener('router-ip-review',({detail})=>openIP(detail?.ip));
     compact.onchange = () => renderMap(true);
     function renderMap(keepSite = false) {
         const text = $('map-search').value, filter = $('map-filter').value;
@@ -159,6 +195,7 @@
         $('map-workspace').hidden=$('audit-map').querySelector('.audit-caption').hidden=treeOpen;
         $('domain-back').hidden=treeOpen || !returnToTree;
         if (treeOpen) {
+            webAudit.review('');
             graph.draw([]);
             domainTree.render(view().sites,sites,text,filter);
             return;
@@ -170,6 +207,7 @@
         const site = shown.find(s => s.name === selected) || shown[0];
         selected = site?.name || '';
 
+        webAudit.review(assets.normalize(text) && RouterZone.normalizeHost(text),sites,selected,!!archive,archive ? [] : reports);
         $('map-empty').hidden = !!site;
         $('map-viewport').hidden = !site;
         $('map-empty').textContent = view().sites.length ? 'В источниках нет совпадений. Проверьте запрос и фильтр.' :
@@ -272,6 +310,7 @@
                 'Недостаточно данных по ' + unknown + ' из ' + site.checks.length + ' проверок' :
                 'В доступных результатах нет замечаний','site-clear'));
         }
+        webAudit.siteReports(box,site,!!archive,archive ? [] : reports);
         box.append(node('h3','Связи и источники'));
         const dl = node('dl',undefined,'map-facts');
         const fact = (key, value) => dl.append(node('dt',key),node('dd',value));
@@ -283,7 +322,7 @@
             fact(sources[a.kind],[a.ip, a.at && stamp(a.at), a.checkedAt && 'HTML от ' + stamp(a.checkedAt)].filter(Boolean).join(' · '));
             ipFacts(dl,a.ip,a.kind==='report');
         }
-        if (!site.addresses.length) fact('IP-адреса','Нет данных о привязке');
+        if (!site.addresses.length) fact('IP-адреса',assets.normalize(site.name) || 'Нет данных о привязке');
         for (const route of site.routes) {
             fact(route.panel ? 'Панель Router' : 'Маршрут',[route.service || 'Адрес не распознан', states[route.state],
                 route.healthAt && stamp(route.healthAt)].filter(Boolean).join(' · '));
@@ -414,14 +453,16 @@
             const row = node('div',undefined,'report-entry');
             const count = report.checks.length;
             row.append(node('p',report.source + ' · ' + (report.domain || report.target) + (count ? ' · Записей ' + count :
-                ' · Нет записей об уязвимостях пакетов. Охват зависит от исходного отчёта.')));
-            if (count) row.append(button('Результаты', () => {
-                showFixes(report.domain);
-                $('fix-source').value = report.source;
-                $('fix-filter').value = 'all';
-                renderFixes();
+                ' · Нет записей. Охват зависит от исходного отчёта.')));
+            if (count) row.append(button('Результаты', () => showResults(report.domain,report.source)));
+            if (report.domain) row.append(button('На карту сайта',()=> {
+                if (assets.normalize(report.domain)) openIP(report.domain);
+                else openSite(report.domain);
             }));
-            row.append(button('Убрать', () => rebuild({reports:reports.filter(r => r !== report)})));
+            row.append(button('Убрать', () => {
+                rebuild({reports:reports.filter(r => r !== report)});
+                $('report-message').textContent = '';
+            }));
             el.append(row);
         }
     }
@@ -429,7 +470,7 @@
         const {sites, checks} = view();
         const counts = $('audit-counts');
         counts.replaceChildren();
-        const total = field => new Set(sites.flatMap(s => s[field])).size;
+        const total = field => new Set(sites.flatMap(s => field==='ips' && assets.normalize(s.name) ? [s.name,...s.ips] : s[field])).size;
         for (const [name,n] of [['IP-адреса',total('ips')],['Домены',sites.length],['Сервисы',total('services')],
             ['Требуют действий',checks.filter(inventory.actionable).length]]) {
             const item = name === 'Требуют действий' ? button(undefined, () => showFixes(), 'audit-fix-count') : node('div');
@@ -507,14 +548,19 @@
             RouterUI.announce('Карта обновлена. Записей DNS — ' + count);
         } else if (input.id === 'report-file') {
             const domain = $('report-scope').value;
-            const item = {...RouterAuditImport.parse(await files[0].text()), domain};
-            const next = reports.filter(r => r.source !== item.source || r.domain !== domain);
-            next.push(item);
-            if (next.length > 32 || next.reduce((n,r) => n + r.checks.length,0) > 5000) {
-                throw new Error('Допустимо до 32 отчётов и 5 000 записей о пакетах в сумме.');
+            const additions = [];
+            for (const file of files) additions.push(RouterAuditImport.parse(await file.text(),domain));
+            if (archive || domain !== $('report-scope').value || (domain && !assets.normalize(domain) && !model.sites.some(s=>s.name===domain))) {
+                throw new Error('Выбранный сайт изменился. Выберите его и добавьте файлы ещё раз.');
             }
+            const next = RouterAuditImport.merge(reports,additions,domain);
             rebuild({reports:next});
-            RouterUI.announce('Отчёт добавлен. Записей — ' + item.checks.length);
+            const imported = new Set(additions.map(r=>r.source));
+            const issues = model.checks.filter(row=>row.domain===domain && imported.has(row.source) && inventory.actionable(row)).length;
+            const summary = 'Файлов добавлено — ' + files.length + '. Замечаний по отчётам — ' + issues + '.';
+            $('report-message').textContent = summary + (domain ? ' Сайт · ' + domain : '');
+            $('report-message').classList.remove('report-error');
+            if (current!=='data') RouterUI.announce(summary);
         } else {
             let previous;
             try { previous = JSON.parse(await files[0].text()); }
@@ -531,7 +577,13 @@
         input.onchange = async () => {
             control.disabled = true;
             try { await readFiles(input); }
-            catch (err) { RouterUI.announce(err.message, true); }
+            catch (err) {
+                if (input.id==='report-file') {
+                    $('report-message').textContent = err.message;
+                    $('report-message').classList.add('report-error');
+                }
+                if (input.id!=='report-file' || current!=='data') RouterUI.announce(err.message, true);
+            }
             finally { control.disabled = false; }
         };
     }
@@ -657,7 +709,8 @@
         if (archive || document.hidden || !['map','hosts'].includes(current)) return;
         if ($('host-list').contains(document.activeElement)) return;
         if (current === 'map' && ($('domain-root').matches(':focus') || $('domain-panel').contains(document.activeElement) ||
-            $('map-workspace').contains(document.activeElement) || document.querySelector('.site-issue[open]'))) return;
+            $('map-workspace').contains(document.activeElement) || $('ip-review').contains(document.activeElement) ||
+            document.querySelector('.site-issue[open]'))) return;
         refresh();
     }, 60000);
     refresh();

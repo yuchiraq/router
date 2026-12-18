@@ -12,21 +12,25 @@
     <script src="/static/design.js?v=5" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-map.css?v=5">
     <script src="/static/diagnostics-zone.js?v=2" defer></script>
-    <script src="/static/diagnostics-import.js?v=1" defer></script>
-    <script src="/static/diagnostics-model.js?v=4" defer></script>
+    <script src="/static/diagnostics-wp.js?v=1" defer></script>
+    <script src="/static/diagnostics-wapiti.js?v=1" defer></script>
+    <script src="/static/diagnostics-import.js?v=2" defer></script>
+    <script src="/static/diagnostics-model.js?v=5" defer></script>
     <script src="/static/diagnostics-assets.js?v=3" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
-    <script src="/static/diagnostics-domains.js?v=1" defer></script>
+    <script src="/static/diagnostics-domains.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-history.css?v=3">
     <link rel="stylesheet" href="/static/diagnostics-visits.css?v=2">
     <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=2">
     <link rel="stylesheet" href="/static/diagnostics-workspace.css?v=1">
     <script src="/static/diagnostics-graph.js?v=1" defer></script>
-    <script src="/static/diagnostics-map.js?v=7" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-site-audit.css?v=1">
+    <script src="/static/diagnostics-site-audit.js?v=1" defer></script>
+    <script src="/static/diagnostics-map.js?v=8" defer></script>
     <script src="/static/diagnostics-world.js?v=1" defer></script>
-    <script src="/static/diagnostics-visits.js?v=2" defer></script>
+    <script src="/static/diagnostics-visits.js?v=3" defer></script>
     <script src="/static/diagnostics-history.js?v=3" defer></script>
-    <script src="/static/diagnostics.js?v=3" defer></script>
+    <script src="/static/diagnostics.js?v=4" defer></script>
 </head>
 <body>
 <nav class="nav"><div class="nav-container"><a href="/account" class="nav-logo">Router by Qoncept</a><div class="nav-links"><a href="/">Маршруты</a><a href="/stats">Обзор</a><a href="/diagnostics" class="active">Диагностика</a><a href="/account">Аккаунт</a></div></div></nav>
@@ -105,6 +109,7 @@
             </div>
             <p class="audit-muted">Источник имён — маршруты, локальные сертификаты, DNS-зоны и история Router. Открытие ветви не отправляет запросов на сайты. Шаблоны со звёздочкой показаны отдельно от подтверждённых имён.</p>
         </div>
+        <section id="ip-review" aria-label="Веб-аудит по IP" tabindex="-1" hidden></section>
         <div id="map-workspace" hidden>
             <div class="map-frame" id="map-frame">
                 <div id="graph-tools" hidden>
@@ -169,7 +174,7 @@
                 <option value="info">Сведения</option><option value="ok">В порядке</option><option value="all">Все результаты</option>
             </select>
             <select class="form-control" id="fix-source" aria-label="Источник результатов">
-                <option value="">Все источники</option><option value="review">Самопроверка</option><option>Router</option><option>Сервис</option><option>HTML</option><option>DNS</option><option>TLS</option><option>Trivy</option><option>npm audit</option>
+                <option value="">Все источники</option><option value="review">Самопроверка</option><option>Router</option><option>Сервис</option><option>HTML</option><option>DNS</option><option>TLS</option><option>Trivy</option><option>npm audit</option><option>WPProbe</option><option>WP-CLI</option><option>Wapiti</option>
             </select>
         </div>
         <p id="fix-totals" class="audit-muted" role="status"></p>
@@ -216,12 +221,16 @@
                 <p class="audit-muted" id="zone-status" role="status"></p>
             </div>
         </div>
-        <div class="audit-data-row">
-            <div><h3>Отчёты о пакетах</h3><p class="audit-muted">JSON Trivy или npm audit версии 2 до 10 МБ. Укажите домен, к которому относится отчёт. Повторный импорт заменит отчёт этого формата для выбранного объекта.</p></div>
+        <div class="audit-data-row" id="report-import">
+            <div><h3>Веб-аудит и пакеты</h3>
+                <p class="audit-muted">Выберите сайт и добавьте JSON из WPProbe, Wapiti или списка плагинов WP-CLI. Для WP-CLI сайт задаётся вручную. Отчёты Trivy 2 и npm audit 2 можно открыть без привязки.</p>
+                <p class="audit-muted">До 10 МБ за один раз, по одному файлу каждого формата. Новый отчёт заменит предыдущий для того же сайта и источника. Файлы остаются в этой вкладке.</p>
+            </div>
             <div>
-                <label class="field">Связать с доменом<select class="form-control" id="report-scope"><option value="">Без привязки</option></select></label>
-                <input type="file" accept=".json,application/json" id="report-file" hidden>
-                <div class="audit-actions"><button type="button" class="btn btn-secondary" data-file="report-file">Загрузить отчёт</button></div>
+                <label class="field">Связать с сайтом или IP<select class="form-control" id="report-scope"><option value="">Без привязки</option></select></label>
+                <input type="file" accept=".json,application/json" id="report-file" multiple hidden>
+                <div class="audit-actions"><button type="button" class="btn btn-secondary" data-file="report-file">Выбрать JSON</button></div>
+                <p id="report-message" class="audit-muted" role="status"></p>
                 <div id="report-files" aria-live="polite"></div>
             </div>
         </div>

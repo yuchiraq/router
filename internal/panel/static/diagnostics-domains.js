@@ -62,7 +62,7 @@
         for (const c of s.checks) {
             if (c.id==='san') result.add('Сертификат');
             if (c.id.startsWith('target.')) result.add('Цель '+c.id.slice(7));
-            if (['Trivy','npm audit'].includes(c.source)) result.add(c.source);
+            if (['Trivy','npm audit','WPProbe','WP-CLI','Wapiti'].includes(c.source)) result.add(c.source);
         }
         return [...result];
     }

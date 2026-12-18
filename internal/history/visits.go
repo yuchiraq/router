@@ -289,15 +289,16 @@ type Target struct {
 	Traffic
 }
 type VisitPageData struct {
-	IP      string   `json:"ip"`
-	Days    int      `json:"days"`
-	Offset  int      `json:"offset"`
-	Total   int      `json:"total"`
-	Limit   int      `json:"limit"`
-	Domains []Target `json:"domains"`
-	Visits  []Visit  `json:"visits"`
-	Bans    []Event  `json:"bans"`
-	Missed  uint64   `json:"missed"`
+	IP      string        `json:"ip"`
+	Days    int           `json:"days"`
+	Offset  int           `json:"offset"`
+	Total   int           `json:"total"`
+	Limit   int           `json:"limit"`
+	Domains []Target      `json:"domains"`
+	Visits  []Visit       `json:"visits"`
+	Signals []VisitSignal `json:"signals"`
+	Bans    []Event       `json:"bans"`
+	Missed  uint64        `json:"missed"`
 }
 
 var ErrVisitFilter = errors.New("invalid request history filter")
@@ -369,6 +370,13 @@ func (s *Store) Visits(ctx context.Context, q VisitFilter, now time.Time) (Visit
 	}
 	if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM visits"+where, args...).Scan(&out.Total); err != nil {
 		return out, err
+	}
+	out.Signals = []VisitSignal{}
+	if out.Total > 0 && (q.Known == nil || *q.Known) {
+		out.Signals, err = visitSignals(ctx, tx, where, args)
+		if err != nil {
+			return out, err
+		}
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT at_ns,domain,known,method,path,status,outcome,ban_at_ns,
   window_hits,window_sec,source IS NOT NULL FROM visits`+where+" ORDER BY at_ns DESC,id DESC LIMIT ? OFFSET ?", append(args, VisitPage, q.Offset)...)

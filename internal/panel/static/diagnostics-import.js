@@ -1,4 +1,4 @@
-// Read untrusted reports locally. Only structured package fields enter the UI and exports.
+// Read untrusted reports locally. Only normalized findings enter the UI and exports.
 (() => {
     'use strict';
     const maxBytes = 10 * 1024 * 1024;
@@ -130,7 +130,7 @@
         return {source: 'npm audit', target: 'Зависимости npm', checks};
     }
 
-    function parse(raw) {
+    function parse(raw, domain = '') {
         if (typeof raw !== 'string' || !raw.length) throw new Error('Выберите непустой JSON-отчёт.');
         if (raw.length > maxBytes || new TextEncoder().encode(raw).length > maxBytes) {
             throw new Error('Размер отчёта превышает 10 МБ.');
@@ -141,12 +141,32 @@
         } catch {
             throw new Error('Не удалось прочитать JSON. Проверьте формат файла и кодировку UTF-8.');
         }
-        if (isRecord(report) && !report.error && !report.Error) {
+        const formatError = () => new Error('Ожидается один отчёт WPProbe, Wapiti, WP-CLI, Trivy 2 или npm audit 2 в формате JSON.');
+        if (isRecord(report) && (report.error || report.Error)) throw formatError();
+        const readers = [globalThis.RouterWP,globalThis.RouterWapiti].filter(reader => reader?.matches(report));
+        if (isRecord(report) && (Object.hasOwn(report,'SchemaVersion') || Object.hasOwn(report,'auditReportVersion'))) {
+            if (readers.length) throw formatError();
             if (report.SchemaVersion === 2 && !Object.hasOwn(report, 'auditReportVersion')) return trivy(report);
             if (report.auditReportVersion === 2 && !Object.hasOwn(report, 'SchemaVersion')) return npm(report);
         }
-        throw new Error('Ожидается отчёт Trivy JSON версии 2 или npm audit JSON версии 2.');
+        if (readers.length !== 1) throw formatError();
+        if (!domain || domain.includes('*') || RouterZone.normalizeHost(domain) !== domain) {
+            throw new Error('Для веб-отчёта выберите конкретный сайт на карте.');
+        }
+        return readers[0].parse(report,domain);
     }
 
-    globalThis.RouterAuditImport = Object.freeze({parse});
+    // Replace only the explicitly imported formats after validating the whole batch.
+    function merge(previous, additions, domain) {
+        const sources = new Set(additions.map(r => r.source));
+        if (sources.size !== additions.length) throw new Error('Выберите один файл каждого формата для одного сайта.');
+        const next = previous.filter(r => r.domain !== domain || !sources.has(r.source));
+        for (const report of additions) next.push({...report, domain});
+        if (next.length > 32 || next.reduce((n,r) => n + r.checks.length,0) > maxEntries) {
+            throw new Error('Допустимо до 32 отчётов и 5 000 записей в сумме.');
+        }
+        return next;
+    }
+
+    globalThis.RouterAuditImport = Object.freeze({parse,merge});
 })();

@@ -1,0 +1,84 @@
+/* Site findings use the inventory's domain identity. Incoming requests have
+   a separate summary with decisions from the local journal. */
+#ip-review {
+    margin:0 0 12px;
+    padding:13px 17px;
+    border:1px solid var(--line);
+    border-left:3px solid var(--violet);
+    border-radius:6px;
+    background:var(--panel);
+    overflow-wrap:anywhere;
+}
+#ip-review h3 { margin:0; font-size:17px; font-weight:750; letter-spacing:-.4px }
+#ip-review .audit-bar { gap:3px 14px }
+#ip-review p,.site-audit .audit-muted,.visit-signals .audit-muted { font-size:12px }
+#ip-review>p { margin:7px 0 0 }
+.ip-audit-stats,.ip-audit-stats>span,.ip-audit-sites,.signal-stats {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:4px 20px;
+}
+.ip-audit-stats { padding:4px 0 10px; margin-bottom:10px; border-bottom:1px solid var(--line) }
+.ip-audit-stats>span { gap:6px; font-size:12px; color:var(--muted); font-weight:650 }
+.ip-audit-stats strong { font:550 16px/1.5 var(--display); color:var(--ink) }
+.ip-audit-sites { gap:7px 14px }
+.ip-audit-sites .form-control { min-width:155px; max-width:32%; width:auto; padding-block:8px; font-size:14px }
+.ip-audit-sites .btn { margin-left:auto; min-height:40px; font-size:12px; padding:8px 12px }
+.ip-audit-chip {
+    background:var(--brand-soft);
+    color:var(--ink);
+    font-size:12px;
+    font-weight:700;
+    min-height:34px;
+    padding:6px 11px;
+    border:1px solid color-mix(in srgb,var(--violet) 28%,transparent);
+    border-radius:5px;
+}
+.ip-audit-chip:hover { border-color:var(--violet) }
+.site-audit { margin-top:12px; border-block:1px solid var(--line); padding:6px 0 10px }
+.site-audit .audit-bar { gap:2px 6px }
+.site-audit .audit-bar + .audit-bar { margin-top:5px }
+.site-audit .audit-bar:first-child { font-size:13px }
+.site-audit .audit-link { font-size:12px }
+#report-message:not(:empty) { margin-top:12px }
+#report-message.report-error { color:var(--accent-red) }
+.address-review { display:block; font-family:var(--font-sans) }
+
+.visit-signals { margin:0 var(--pad) 14px; padding-top:10px; border-top:1px solid var(--line) }
+.visit-signals h3 { margin:0; font-size:14px }
+.visit-signals .audit-bar { margin-bottom:7px; gap:0 10px }
+.visit-signals p { margin:9px 0 0 }
+.visit-signal {
+    width:100%;
+    display:grid;
+    grid-template-columns:minmax(210px,1fr) minmax(0,2fr) minmax(56px,auto);
+    align-items:center;
+    gap:6px 14px;
+    padding:9px 12px;
+    background:color-mix(in srgb,var(--bg) 75%,transparent);
+    color:var(--ink);
+    border:0;
+    border-left:2px solid var(--violet);
+    text-align:left;
+    font:600 13px/1.55 var(--font-sans);
+}
+.visit-signal+.visit-signal { margin-top:3px }
+.visit-signal strong,.visit-signal small { display:block }
+.visit-signal small,.signal-stats { color:var(--muted); font-size:12px }
+.signal-stats { justify-content:flex-end; gap:3px 14px }
+.visit-signal:hover { background:var(--brand-soft) }
+.visit-signal b { justify-self:end; color:var(--violet); font-size:14px }
+@media (max-width:760px) {
+    #ip-review { padding:12px }
+    #ip-review h3 { font-size:15px }
+    .ip-audit-stats { gap:5px 14px }
+    .ip-audit-sites { gap:5px 10px }
+    .ip-audit-sites .form-control { max-width:100%; width:100%; font-size:16px }
+    .ip-audit-sites .btn { margin:5px 0 0; width:100% }
+    .ip-audit-chip,.visit-signal { min-height:42px }
+    .visit-signal { grid-template-columns:minmax(0,1fr) auto; gap:2px 6px; padding-inline:9px }
+    .visit-signal b { grid-area:1/2 }
+    .signal-stats { grid-column:1/-1; justify-content:flex-start }
+    .signal-stats:empty { display:none }
+}

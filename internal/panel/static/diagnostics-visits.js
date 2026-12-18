@@ -315,6 +315,45 @@
         return summary;
     }
 
+    const signalNames = {
+        'wp-login':'Вход WordPress', 'wp-admin':'Панель WordPress',
+        'wp-plugins':'Файлы плагинов WordPress', 'wp-xmlrpc':'XML-RPC',
+        env:'Файлы окружения',git:'Репозиторий Git','db-admin':'Панели баз данных',
+        system:'Системные файлы','other-probe':'Другие отметки Router'
+    };
+    function signalIndex(signal, page) {
+        const index=signal.firstIndex-page.offset;
+        return page.visits[index]?.at===signal.last ? index : -1;
+    }
+    function showSignal(signal) {
+        const index=signalIndex(signal,data);
+        if (index>=0) choose(index,true);
+        else load(Math.floor(signal.firstIndex/data.limit)*data.limit,'signal',0,signal.kind);
+    }
+    function signalPanel(signals) {
+        const panel=box('visit-signals');
+        const total=signals.reduce((count,r)=>count+r.count,0);
+        const title=box('audit-bar');
+        title.append(el('h3','Группы путей · '+signals.length),el('span','Запросов во всех группах · '+total,'audit-muted'));
+        panel.append(title);
+        for (const signal of signals) {
+            const row=button(undefined,()=>showSignal(signal),'visit-signal');
+            const label=el('span');
+            label.append(el('strong',signalNames[signal.kind] || 'Прочие запросы'),
+                el('small','Последний · '+stamp(signal.last)));
+            const decisions=el('span',undefined,'signal-stats');
+            for (const [field,text] of [['suspicious','Отмечено'],['blocked','После бана'],['triggers','Вызвали бан'],
+                ['clientErrors','4xx'],['serverErrors','5xx']]) {
+                if (signal[field]) decisions.append(el('span',text+' · '+signal[field],field==='triggers'?'danger':''));
+            }
+            row.append(label,decisions,el('b',signal.count+' →'));
+            row.title='Открыть последнее обращение в этой группе';
+            panel.append(row);
+        }
+        panel.append(el('p','Только наши маршруты. Запрошенный путь не подтверждает наличие WordPress или плагина. Коды ответов и решения Router могут относиться к одному запросу.','audit-muted'));
+        return panel;
+    }
+
     function render() {
         const {domains,visits,missed,bans}=data;
         const body=box('visit-body');
@@ -322,6 +361,7 @@
         if (domains.length || domain || filter!=='all') body.append(filters());
         if (!selectedSite && domains.some(d=>d.known)) body.append(targetLinks());
         if (bans.length) body.append(banSummary());
+        if (data.signals?.length) body.append(signalPanel(data.signals));
         if (!visits.length) {
             const message=domain || filter!=='all' ? 'Под условия отбора не попало ни одного запроса.' :
                 'Входящих запросов за выбранный период в журнале нет.';
@@ -351,7 +391,7 @@
         return bar;
     }
 
-    async function load(offset=0, focus='',index=0) {
+    async function load(offset=0, focus='',index=0,kind='') {
         controller?.abort();
         const own=new AbortController();
         controller=own;
@@ -369,11 +409,21 @@
             data.bans??=[];
             data.domains??=[];
             data.visits??=[];
-            if (offset>0 && !data.visits.length) return load(0,focus);
+            if (offset>0 && !data.visits.length) return load(0,focus,0,kind);
+            if (kind) {
+                const signal=data.signals?.find(s=>s.kind===kind);
+                index=signal ? signalIndex(signal,data) : -1;
+                if (index===-1) {
+                    RouterUI.announce('Журнал изменился. Выберите группу ещё раз.');
+                    index=0;
+                    focus='';
+                }
+            }
             active=Math.min(index,Math.max(0,data.visits.length-1));
             resize.disconnect();
             render();
-            if (focus==='graph' && data.visits.length) choose(active);
+            if (focus==='signal' && data.visits.length) choose(active,true);
+            else if (focus==='graph' && data.visits.length) choose(active);
             else if (focus==='journal' && data.visits.length) {
                 journal.children[0].focus({preventScroll:true});
                 journal.parentElement.scrollIntoView({block:'start'});

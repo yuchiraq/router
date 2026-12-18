@@ -33,11 +33,25 @@ func (c historyClient) visits(t *testing.T, method, query string, status int) hi
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 			t.Fatal(err)
 		}
-		if page.Domains == nil || page.Visits == nil || page.Bans == nil || page.Missed != 0 || page.Limit != history.VisitPage {
+		if page.Domains == nil || page.Visits == nil || page.Signals == nil || page.Bans == nil || page.Missed != 0 || page.Limit != history.VisitPage {
 			t.Fatalf("incomplete visits response: %+v", page)
 		}
 	}
 	return page
+}
+
+func TestDiagnosticsVisitsFilteredSignals(t *testing.T) {
+	c := newHistoryClient(t)
+	const ip = "192.0.2.10"
+	now := time.Now().UTC().Add(-time.Minute)
+	for _, domain := range []string{"a.test", "b.test"} {
+		c.h.history.RecordVisit(history.Visit{IP: ip, Domain: domain, Known: true, At: now, Method: "GET", Path: "/wp-content/plugins/private-test/file", Status: 403, Outcome: "blocked"})
+	}
+	page := c.visits(t, "GET", "ip="+ip+"&filter=blocked&known=1&domain=a.test&offset=30", 200)
+	if len(page.Visits) != 0 || page.Total != 1 || len(page.Signals) != 1 ||
+		page.Signals[0] != (history.VisitSignal{Kind: "wp-plugins", Count: 1, ClientErrors: 1, Blocked: 1, Last: now}) {
+		t.Fatalf("wrong filtered signals: %+v", page)
+	}
 }
 
 func TestDiagnosticsVisitsAccessAndValidation(t *testing.T) {
