@@ -315,12 +315,7 @@
         return summary;
     }
 
-    const signalNames = {
-        'wp-login':'Вход WordPress', 'wp-admin':'Панель WordPress',
-        'wp-plugins':'Файлы плагинов WordPress', 'wp-xmlrpc':'XML-RPC',
-        env:'Файлы окружения',git:'Репозиторий Git','db-admin':'Панели баз данных',
-        system:'Системные файлы','other-probe':'Другие отметки Router'
-    };
+    const {signalNames} = RouterSiteAudit;
     function signalIndex(signal, page) {
         const index=signal.firstIndex-page.offset;
         return page.visits[index]?.at===signal.last ? index : -1;

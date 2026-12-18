@@ -5,8 +5,10 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/idna"
@@ -18,13 +20,14 @@ import (
 )
 
 type mapRoute struct {
-	Host         string                  `json:"host"`
-	Service      string                  `json:"service,omitempty"`
-	State        string                  `json:"state"`
-	Panel        bool                    `json:"panel,omitempty"`
-	HealthAt     time.Time               `json:"healthAt,omitzero"`
-	Transport    inventory.Check         `json:"transport"`
-	Observations []inventory.Observation `json:"observations,omitempty"`
+	Host          string                  `json:"host"`
+	Service       string                  `json:"service,omitempty"`
+	State         string                  `json:"state"`
+	Panel         bool                    `json:"panel,omitempty"`
+	HealthAt      time.Time               `json:"healthAt,omitzero"`
+	Transport     inventory.Check         `json:"transport"`
+	ServiceChecks []inventory.Check       `json:"serviceChecks"`
+	Observations  []inventory.Observation `json:"observations,omitempty"`
 }
 
 // Reduce the route to a host and an origin. URLs may contain private paths,
@@ -213,6 +216,53 @@ func (h *Handler) mapDomains(routes []mapRoute, jobs []mapHistory, now time.Time
 	return roots, names
 }
 
+// Site summaries contain counts only. Keep the map usable if history is
+// offline or busy. Reuse at most one window across tabs and invalidate it
+// immediately when the set of configured hosts changes.
+type siteWindow struct {
+	mu    sync.Mutex
+	hosts []string
+	at    time.Time
+	rows  map[string]history.SiteActivity
+}
+
+func (h *Handler) attachActivity(ctx context.Context, data map[string]any, routes []mapRoute, now time.Time) {
+	if h.history == nil || len(routes) == 0 {
+		return
+	}
+	hosts := make([]string, 0, len(routes))
+	for _, route := range routes {
+		hosts = append(hosts, route.Host)
+	}
+	cache := &h.activity
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if age := now.Sub(cache.at); age >= 30*time.Second || age < 0 || !slices.Equal(cache.hosts, hosts) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		rows, err := h.history.SiteActivity(ctx, hosts, now)
+		if err != nil {
+			return
+		}
+		cache.at, cache.hosts, cache.rows = now, hosts, rows
+	}
+	data["activity"], data["activityAt"] = cache.rows, cache.at
+}
+
+// Share the same freshness and origin rules with the scheduled review.
+// Rule snapshots share their backing array. Never edit it in place.
+func serviceChecks(rule *storage.Rule, origin string, now time.Time) []inventory.Check {
+	if origin == "" || rule.ServiceDown || rule.HealthError != "" || rule.HealthCheckedAt.IsZero() ||
+		now.Sub(rule.HealthCheckedAt) > time.Minute || rule.HealthCheckedAt.After(now.Add(time.Minute)) {
+		return nil
+	}
+	checks := slices.Clone(rule.ServiceHTML)
+	for i := range checks {
+		checks[i].Scope = origin
+	}
+	return checks
+}
+
 func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 	h.basicAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -242,6 +292,7 @@ func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 			route := mapRoute{Host: host, Service: serviceOrigin(rule.Target), Panel: h.store.IsPanelTarget(rule.Target),
 				Observations: rule.Traffic.Snapshot(now), HealthAt: rule.HealthCheckedAt}
 			route.Transport = transportReview(route.Service)
+			route.ServiceChecks = serviceChecks(rule, route.Service, now)
 			switch {
 			case (paused || rule.Maintenance) && !route.Panel:
 				route.State = "paused"
@@ -270,6 +321,7 @@ func (h *Handler) DiagnosticsMap(w http.ResponseWriter, r *http.Request) {
 		}
 		data := map[string]any{"checkedAt": now, "routes": routes, "skipped": skipped, "jobs": jobs}
 		data["domainRoots"], data["certificateNames"] = h.mapDomains(routes, jobs, now)
+		h.attachActivity(r.Context(), data, routes, now)
 		h.attachInventory(data, addresses)
 		writeJSON(w, data)
 	}).ServeHTTP(w, r)

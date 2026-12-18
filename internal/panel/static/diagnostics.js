@@ -43,6 +43,10 @@
         cancel.disabled = busy || job?.state === 'stopping';
         status.textContent = active() ? 'Проверка идёт на сервере. Можно перейти в другой раздел.' : data.retryIn ? `Повторная проверка через ${data.retryIn} с` : '';
         const key = JSON.stringify([data.jobs,job?.id,onlyOpen.checked,data.addressBook,data.host]);
+        window.dispatchEvent(new CustomEvent('router-network-result',{detail:{
+            key:job ? job.id+'|'+job.state : '',
+            target:job?.report?.host || RouterZone.normalizeHost(job?.target)
+        }}));
         if (key === rendered) return;
         rendered = key;
         history.replaceChildren();
@@ -70,7 +74,7 @@
                 appendIP(addr,ip);
                 if (!assets.os(ip)) addr.append(element('div','ОС неизвестна','asset-meta'));
                 if (assets.normalize(ip)) {
-                    const review=element('button','Веб-аудит IP →','audit-link address-review');
+                    const review=element('button','Связи IP на карте →','audit-link address-review');
                     review.type='button';
                     review.onclick=()=>window.dispatchEvent(new CustomEvent('router-ip-review',{detail:{ip}}));
                     addr.append(review);

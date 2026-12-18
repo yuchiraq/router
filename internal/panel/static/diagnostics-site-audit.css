@@ -24,7 +24,6 @@
 .ip-audit-stats strong { font:550 16px/1.5 var(--display); color:var(--ink) }
 .ip-audit-sites { gap:7px 14px }
 .ip-audit-sites .form-control { min-width:155px; max-width:32%; width:auto; padding-block:8px; font-size:14px }
-.ip-audit-sites .btn { margin-left:auto; min-height:40px; font-size:12px; padding:8px 12px }
 .ip-audit-chip {
     background:var(--brand-soft);
     color:var(--ink);
@@ -75,10 +74,73 @@
     .ip-audit-stats { gap:5px 14px }
     .ip-audit-sites { gap:5px 10px }
     .ip-audit-sites .form-control { max-width:100%; width:100%; font-size:16px }
-    .ip-audit-sites .btn { margin:5px 0 0; width:100% }
     .ip-audit-chip,.visit-signal { min-height:42px }
     .visit-signal { grid-template-columns:minmax(0,1fr) auto; gap:2px 6px; padding-inline:9px }
     .visit-signal b { grid-area:1/2 }
     .signal-stats { grid-column:1/-1; justify-content:flex-start }
     .signal-stats:empty { display:none }
+}
+
+
+/* Current site evidence in the network result and in the map inspector. */
+#network-audit {
+    padding:16px 20px;
+    margin:10px 0 20px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:7px;
+    overflow-wrap:anywhere;
+}
+#network-audit h3 { margin:0; font:550 16px/1.5 var(--display); letter-spacing:-.4px }
+#network-audit h3::before {
+    content:"";
+    display:inline-block;
+    width:9px;
+    height:9px;
+    margin-right:9px;
+    background:var(--violet);
+    border-radius:50%;
+    vertical-align:2px;
+}
+#network-audit>.audit-muted,.site-audit .sample-coverage { margin-top:7px }
+.auto-site,.auto-counts,.daily-counts,.daily-counts span,.daily-group {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:4px 15px;
+}
+.auto-site { margin:10px 0 0; padding-bottom:10px; border-bottom:1px solid var(--line) }
+.auto-site strong,.auto-site .form-control { font-weight:750; font-size:16px; max-width:100%; min-width:0 }
+.auto-site .form-control { width:min(100%,340px); padding-block:8px }
+.auto-site .audit-link:first-of-type { margin-left:auto }
+.auto-counts { font-size:14px; padding:6px 0 }
+.auto-note { font-size:13px; padding:0; margin:4px 0 }
+.auto-note>summary { padding:9px 12px; background:var(--bg); color:var(--ink); font-weight:700; cursor:pointer; border-radius:4px }
+.auto-note>summary small { margin-left:12px; font-size:12px; font-weight:550 }
+.auto-note[open]>summary { color:var(--violet) }
+.auto-note>dl { margin:8px 0 12px; padding:0 12px; max-width:880px }
+.auto-note>p { margin-top:8px }
+.site-audit { padding-top:11px; font-size:13px }
+.site-activity { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; font-size:14px }
+.site-activity .audit-bar { gap:3px 12px }
+.site-activity .audit-muted { font-size:12px }
+.site-audit .site-activity { font-size:13px }
+.daily-counts { margin:7px 0; gap:4px 20px; font-size:12px; font-weight:650; color:var(--muted) }
+.daily-counts span { gap:6px }
+.daily-counts b { font:550 14px/1.75 var(--display); color:var(--ink); font-variant-numeric:tabular-nums }
+.daily-group { padding:9px 2px; justify-content:space-between; border-bottom:1px solid var(--line) }
+.site-audit .daily-counts { gap:4px 13px }
+.site-audit .auto-note>summary { padding:8px; font-size:12px }
+#network-audit .signal-breakdown { margin-bottom:0 }
+@media (max-width:760px) {
+    #network-audit { padding:12px }
+    #network-audit h3 { font-size:14px }
+    #network-audit>.audit-bar,.auto-counts,.auto-site { gap:2px 14px }
+    .auto-site .form-control,.auto-site strong { width:100% }
+    .auto-site .audit-link:first-of-type { margin-left:0 }
+    .auto-site { padding-bottom:5px }
+    .auto-counts { padding-top:10px }
+    .daily-counts { gap:3px 12px }
+    .auto-note>summary { padding:11px 9px }
+    .auto-note>dl { padding:0 5px }
 }

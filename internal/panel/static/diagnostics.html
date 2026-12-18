@@ -15,7 +15,7 @@
     <script src="/static/diagnostics-wp.js?v=1" defer></script>
     <script src="/static/diagnostics-wapiti.js?v=1" defer></script>
     <script src="/static/diagnostics-import.js?v=2" defer></script>
-    <script src="/static/diagnostics-model.js?v=5" defer></script>
+    <script src="/static/diagnostics-model.js?v=6" defer></script>
     <script src="/static/diagnostics-assets.js?v=3" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
     <script src="/static/diagnostics-domains.js?v=2" defer></script>
@@ -24,13 +24,13 @@
     <link rel="stylesheet" href="/static/diagnostics-qoncept.css?v=2">
     <link rel="stylesheet" href="/static/diagnostics-workspace.css?v=1">
     <script src="/static/diagnostics-graph.js?v=1" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-site-audit.css?v=1">
-    <script src="/static/diagnostics-site-audit.js?v=1" defer></script>
-    <script src="/static/diagnostics-map.js?v=8" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-site-audit.css?v=2">
+    <script src="/static/diagnostics-site-audit.js?v=2" defer></script>
+    <script src="/static/diagnostics-map.js?v=9" defer></script>
     <script src="/static/diagnostics-world.js?v=1" defer></script>
-    <script src="/static/diagnostics-visits.js?v=3" defer></script>
+    <script src="/static/diagnostics-visits.js?v=4" defer></script>
     <script src="/static/diagnostics-history.js?v=3" defer></script>
-    <script src="/static/diagnostics.js?v=4" defer></script>
+    <script src="/static/diagnostics.js?v=5" defer></script>
 </head>
 <body>
 <nav class="nav"><div class="nav-container"><a href="/account" class="nav-logo">Router by Qoncept</a><div class="nav-links"><a href="/">Маршруты</a><a href="/stats">Обзор</a><a href="/diagnostics" class="active">Диагностика</a><a href="/account">Аккаунт</a></div></div></nav>
@@ -222,7 +222,7 @@
             </div>
         </div>
         <div class="audit-data-row" id="report-import">
-            <div><h3>Веб-аудит и пакеты</h3>
+            <div><h3>Дополнительные отчёты и пакеты</h3>
                 <p class="audit-muted">Выберите сайт и добавьте JSON из WPProbe, Wapiti или списка плагинов WP-CLI. Для WP-CLI сайт задаётся вручную. Отчёты Trivy 2 и npm audit 2 можно открыть без привязки.</p>
                 <p class="audit-muted">До 10 МБ за один раз, по одному файлу каждого формата. Новый отчёт заменит предыдущий для того же сайта и источника. Файлы остаются в этой вкладке.</p>
             </div>
@@ -320,7 +320,7 @@
         <p class="audit-muted">В истории за 90 дней доступно до 50 000 событий и 300 000 запросов. До 50 000 запросов, вызвавших бан, хранятся отдельно. Знак ~ скрывает переменную часть пути. Для старых записей HTTP-код неизвестен, а домены уже заблокированных IP сверены с маршрутами при переносе. Статус блокировки показан на текущий момент. Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
     </section>
     <section id="audit-network" role="tabpanel" aria-labelledby="tab-network" hidden>
-        <div class="audit-section"><h2>Ручная проверка сети</h2><p class="audit-muted">При нажатии «Проверить» Router подключится к указанному адресу. Для поиска по имеющимся данным без подключения используйте «Карту».</p></div>
+        <div class="audit-section"><h2>Проверка IP или домена</h2><p class="audit-muted">Кнопка «Проверить» запускает сетевые запросы. Для своих маршрутов Router автоматически добавит проверку сайта и сводку входящих за сутки. На «Карте» можно посмотреть их без подключения к адресу.</p></div>
     <form id="diagnostics-form" class="diagnostics-form">
         <div class="diagnostics-target"><label class="field" for="diagnostics-target">Домен, сайт или публичный IP</label><div class="diagnostics-target-row"><input id="diagnostics-target" class="form-control" type="text" placeholder="example.by или 93.85.231.126" required maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="off"><button id="diagnostics-start" type="submit" class="btn" disabled><span class="icon" style="--icon:url(/static/icons/play.svg)" aria-hidden="true"></span>Проверить</button></div></div>
         <fieldset class="diagnostics-options"><legend>Проверки</legend><label><input id="diagnostics-web" type="checkbox" checked> DNS, HTTPS и HTTP-заголовки</label><label><input id="diagnostics-ports" type="checkbox" checked> TCP-порты</label></fieldset>
@@ -335,6 +335,7 @@
             <div class="diagnostics-report-heading"><div><h3 id="diagnostics-report-title"></h3><p id="diagnostics-report-meta"></p></div><button class="btn btn-secondary" id="diagnostics-cancel" type="button" hidden>Отменить</button></div>
             <div id="diagnostics-running" class="diagnostics-running" hidden><span class="diagnostics-progress" aria-hidden="true"></span><span>Проверяем DNS, соединения и настройки…</span></div>
             <p id="diagnostics-error" role="status" hidden></p>
+            <section id="network-audit" aria-label="Автопроверка сайта" hidden></section>
             <dl class="diagnostics-addresses" id="diagnostics-addresses"></dl>
             <div id="diagnostics-web-results"></div>
             <div id="diagnostics-port-results" hidden>

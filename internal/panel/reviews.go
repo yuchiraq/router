@@ -128,17 +128,8 @@ func (h *Handler) collectReview(panel *http.Server, now time.Time, dependencySum
 		}
 		// No additional request. The direct service may differ from the
 		// response that went through the public HTTPS reverse proxy.
-		if rule.ServiceDown || rule.HealthError != "" || now.Sub(rule.HealthCheckedAt) > time.Minute {
-			continue
-		}
-		origin := serviceOrigin(rule.Target)
-		if origin == "" {
-			continue
-		}
-		for _, c := range rule.ServiceHTML {
-			c.Scope = origin
-			add(domain, "Сервис", rule.HealthCheckedAt.UTC(), c)
-		}
+		checks := serviceChecks(rule, serviceOrigin(rule.Target), now)
+		add(domain, "Сервис", rule.HealthCheckedAt.UTC(), checks...)
 	}
 	return rows
 }

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS visits (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS visits_source ON visits(source) WHERE source IS NOT NULL;
 CREATE INDEX IF NOT EXISTS visits_ip ON visits(ip,at_ns DESC,id DESC);
+CREATE INDEX IF NOT EXISTS visits_site ON visits(domain,at_ns) WHERE known=1 AND source IS NULL;
 CREATE INDEX IF NOT EXISTS visits_recent ON visits(at_ns DESC,id DESC) WHERE ban_at_ns = 0;
 CREATE INDEX IF NOT EXISTS visits_triggers ON visits(at_ns DESC,id DESC) WHERE ban_at_ns != 0;
 `

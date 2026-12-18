@@ -8,7 +8,7 @@
     const unique = values => [...new Set(values)].sort();
     const identity = row => JSON.stringify([row.source, row.domain, row.scope, row.id]);
 
-    function build({routes = [], records = [], jobs = [], local = [], reports = [], review,
+    function build({routes = [], records = [], jobs = [], local = [], reports = [], review, activity, activityAt,
         certificateNames = [], domainRoots = {}, references = [], origins = [], at}) {
         const domains = new Map(), checks = [], zone = new Map();
         const get = name => {
@@ -26,8 +26,16 @@
         const current = new Map(local.map(c => [c.id, c]));
         const hosts = new Set(routes.map(route => route.host));
         const activeTransports = new Map();
+        // An explicit null means that the last health check had no usable
+        // HTML. Don't carry an older observation into a changed route.
+        const liveServices = new Set(routes.filter(r => Object.hasOwn(r,'serviceChecks')).map(r => r.host));
+        const reviewedServices = new Map();
         for (const row of scheduled) {
             if (row.domain && !hosts.has(row.domain)) continue;
+            if (row.source === 'Сервис' && liveServices.has(row.domain)) {
+                reviewedServices.set(identity(row),row);
+                continue;
+            }
             if (row.id === 'routes.transport' && row.domain) {
                 activeTransports.set(row.domain,row);
                 continue;
@@ -48,6 +56,15 @@
         for (const route of routes) {
             const site = get(route.host);
             site.routes.push({service:route.service || '', state:route.state, panel:!!route.panel, healthAt:route.healthAt});
+            if (activity && Object.hasOwn(activity,route.host)) {
+                site.activity = activity[route.host];
+                site.activityAt = activityAt;
+            }
+            for (const check of route.serviceChecks || []) {
+                const earlier = reviewedServices.get(identity({...check,domain:site.name,source:'Сервис'}));
+                const same = earlier && earlier.level === check.level && earlier.evidence === check.evidence;
+                add(site.name,'Сервис',{...check,at:route.healthAt,...(same ? {review:true,change:earlier.change} : {})});
+            }
             if (route.transport) {
                 const previous = activeTransports.get(route.host);
                 const same = previous && previous.level === route.transport.level && previous.evidence === route.transport.evidence;

@@ -128,21 +128,32 @@ func probeService(ctx context.Context, rule *Rule) error {
 	}
 	defer response.Body.Close()
 	// Read only a small part: a health check must not download a large response.
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-	if response.StatusCode >= 500 {
-		return fmt.Errorf("Сервис отвечает HTTP %d", response.StatusCode)
-	}
+	body := io.LimitReader(response.Body, inventory.MarkupLimit)
 	// Reuse the normal service check. A direct upstream response may not
 	// have the public proxy's TLS headers, so omit HSTS for this source.
-	if response.StatusCode == http.StatusOK && (u.Path == "" || u.Path == "/") && u.RawQuery == "" {
-		media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if response.StatusCode == http.StatusOK && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && !u.ForceQuery {
+		media, params, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
 		if err == nil && (media == "text/html" || media == "application/xhtml+xml") {
 			for _, check := range inventory.ReviewHTML(response.Header) {
 				if check.ID != "hsts" {
 					rule.ServiceHTML = append(rule.ServiceHTML, check)
 				}
 			}
+			// A partial read or unsupported encoding must not turn into a
+			// finding. A body error does not change ordinary health status.
+			prefix, readErr := io.ReadAll(body)
+			charset := strings.ToLower(params["charset"])
+			if readErr != nil || response.Header.Get("Content-Encoding") != "" ||
+				(charset != "" && charset != "utf-8" && charset != "utf8" && charset != "us-ascii") {
+				prefix = nil
+			}
+			rule.ServiceHTML = append(rule.ServiceHTML, inventory.ReviewMarkup(prefix)...)
+			return nil
 		}
+	}
+	_, _ = io.Copy(io.Discard, body)
+	if response.StatusCode >= 500 {
+		return fmt.Errorf("Сервис отвечает HTTP %d", response.StatusCode)
 	}
 	return nil // Login redirects, 401, 403 and 404 still prove the server is alive.
 }

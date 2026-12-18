@@ -55,6 +55,7 @@ type Handler struct {
 	passkeys    *Passkeys
 	diagnostics *Diagnostics
 	history     *history.Store
+	activity    siteWindow
 	reviews     *reviewMonitor
 }
 

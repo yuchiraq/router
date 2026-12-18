@@ -84,6 +84,7 @@
     function mode(next) {
         const wasNetwork = current === 'network';
         current = next;
+        if (next==='data' && !archive) offerAddress();
         for (const tab of tabs) {
             const active = tab.id === 'tab-' + next;
             tab.tabIndex = active ? 0 : -1;
@@ -96,6 +97,7 @@
         window.dispatchEvent(new Event('router-tabs-change'));
         window.dispatchEvent(new Event('router-audit-mode'));
         if (wasNetwork && next !== 'network') refresh();
+        if (next==='network') renderNetwork();
     }
     tabs.forEach(tab => {
         tab.onclick = () => mode(tab.id.slice(4));
@@ -152,22 +154,20 @@
         $('fix-source').value = source;
         renderFixes();
     }
-    function addReport(domain) {
-        if (archive) return;
-        jump('data');
+    // Optional file associations are confined to the Data tab.
+    function offerAddress() {
         const scope=$('report-scope');
-        scope.querySelector('[data-address]')?.remove();
-        if (assets.normalize(domain) && !model.sites.some(s=>s.name===domain)) {
-            const option = new Option('Только IP · '+domain,domain);
+        const ip=assets.normalize($('map-search').value);
+        const previous=scope.querySelector('[data-address]');
+        if (previous?.value===ip) return;
+        previous?.remove();
+        if (ip && !model.sites.some(s=>s.name===ip)) {
+            const option = new Option('Только IP · '+ip,ip);
             option.dataset.address='1';
             scope.append(option);
         }
-        scope.value = domain;
-        $('report-message').textContent = '';
-        $('report-import').scrollIntoView({block:'center'});
-        document.querySelector('[data-file="report-file"]').focus({preventScroll:true});
     }
-    const webAudit = RouterSiteAudit.mount({node,button,showResults,addReport,selectSite(name) {
+    const webAudit = RouterSiteAudit.mount({node,button,showResults,openSite,traffic,stamp,checkFacts,selectSite(name) {
         selected=name;
         renderMap(true);
         $('ip-review').querySelector('select')?.focus({preventScroll:true});
@@ -182,6 +182,22 @@
         $('ip-review').scrollIntoView({block:'start'});
     }
     window.addEventListener('router-ip-review',({detail})=>openIP(detail?.ip));
+    let networkKey='', networkTarget='', refreshAfterJob=false, updateFailed=false;
+    function renderNetwork() {
+        if (current==='network' && !archive) {
+            webAudit.network(networkTarget,model.sites,live?.at,updateFailed);
+        }
+    }
+    window.addEventListener('router-network-result',({detail})=>{
+        if (archive || current!=='network' || networkKey===detail.key) return;
+        networkKey=detail.key;
+        networkTarget=detail.target;
+        renderNetwork();
+        if (!networkTarget) return;
+        // A report may finish while the previous map request is still in flight.
+        if (pending) refreshAfterJob=true;
+        else refresh();
+    });
     compact.onchange = () => renderMap(true);
     function renderMap(keepSite = false) {
         const text = $('map-search').value, filter = $('map-filter').value;
@@ -335,7 +351,7 @@
             }
         }
         if (!site.routes.length) fact('Маршрут','Для этого имени в Router нет правила');
-        if (site.routes.length && !site.addresses.some(a => a.checkedAt)) fact('Проверка HTML','Нет подходящего ответа за последние сутки');
+        if (site.routes.length && !site.addresses.some(a => a.checkedAt)) fact('HTML через прокси','Нет подходящего ответа за последние сутки');
         box.append(dl);
         box.append(button(list ? '↑ К списку' : '↑ К графу',() => {
             $('map-workspace').scrollIntoView({block:'start'});
@@ -343,7 +359,12 @@
         },'audit-link site-back'));
         box.scrollTop = 0;
     }
-    $('map-search').oninput = $('map-filter').onchange = () => { exactSite=''; mapPage = 0; renderMap(); };
+    $('map-search').oninput = $('map-filter').onchange = () => {
+        exactSite='';
+        mapPage = 0;
+        selected = RouterZone.normalizeHost($('map-search').value);
+        renderMap(true);
+    };
     $('map-format').onclick = () => { treeOpen=false; list=true; renderMap(); };
     $('map-links').onclick = () => { treeOpen=false; list=false; renderMap(); };
     $('map-domains').onclick = () => {
@@ -489,7 +510,8 @@
         options.append(new Option('Без привязки',''));
         for (const site of sites) options.append(new Option(site.name,site.name));
         select.replaceChildren(options);
-        if (sites.some(site => site.name === old)) select.value = old;
+        if (!archive) offerAddress();
+        if (sites.some(site => site.name === old) || (old && old===assets.normalize($('map-search').value))) select.value = old;
         $('zone-clear').hidden = !records.length && !references.length;
         $('audit-export').disabled = !live && !records.length && !references.length && !reports.length;
     }
@@ -682,22 +704,30 @@
             const [topology, audit] = await Promise.all([read('map'),read('local')]);
             assets.setHost(topology.host,topology.addressBook || {});
             rebuild({live:{routes:topology.routes, local:audit.checks, review:audit.review, jobs:topology.jobs, at:topology.checkedAt,
-                domainRoots:topology.domainRoots, certificateNames:topology.certificateNames}});
+                domainRoots:topology.domainRoots, certificateNames:topology.certificateNames,
+                activity:topology.activity, activityAt:topology.activityAt}});
             if (recheck) RouterUI.announce('Самопроверка завершена. Замечаний — ' + audit.review.history[0].issues);
             if (!audit.review && !recheck) setTimeout(() => {
                 if (!archive && !live?.review && ['map','fixes','hosts'].includes(current) && !document.hidden) refresh();
             }, 7000);
+            updateFailed=false;
             $('audit-time').textContent = 'Данные Router · ' + stamp(topology.checkedAt);
             if (topology.skipped) {
                 $('audit-error').textContent = 'Не удалось распознать имена маршрутов — ' + topology.skipped;
                 $('audit-error').hidden = false;
             }
         } catch (error) {
+            updateFailed=true;
             $('audit-time').textContent = live ? 'Сохранены данные от ' + stamp(live.at) : 'Нет связи с Router';
             $('audit-error').textContent = RouterUI.errorMessage(error);
             $('audit-error').hidden = false;
         } finally {
             pending = false;
+            renderNetwork();
+            if (refreshAfterJob) {
+                refreshAfterJob=false;
+                if (!archive) queueMicrotask(()=>refresh());
+            }
             $('review-run').disabled = $('audit-refresh').disabled = false;
         }
     }
@@ -706,11 +736,12 @@
     // Keep an open map current when a new observation arrives. This only
     // refreshes the admin data, and stops when the tab isn't visible.
     setInterval(() => {
-        if (archive || document.hidden || !['map','hosts'].includes(current)) return;
+        if (archive || document.hidden || !['map','hosts','network'].includes(current)) return;
+        if (current==='network' && (!networkTarget || $('network-audit').contains(document.activeElement))) return;
         if ($('host-list').contains(document.activeElement)) return;
         if (current === 'map' && ($('domain-root').matches(':focus') || $('domain-panel').contains(document.activeElement) ||
             $('map-workspace').contains(document.activeElement) || $('ip-review').contains(document.activeElement) ||
-            document.querySelector('.site-issue[open]'))) return;
+            document.querySelector('.site-issue[open],.site-audit details[open]'))) return;
         refresh();
     }, 60000);
     refresh();
