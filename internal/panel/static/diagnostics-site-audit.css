@@ -83,7 +83,7 @@
 
 
 /* Current site evidence in the network result and in the map inspector. */
-#network-audit {
+:is(#network-audit,#network-summary) {
     padding:16px 20px;
     margin:10px 0 20px;
     background:var(--panel);
@@ -91,8 +91,8 @@
     border-radius:7px;
     overflow-wrap:anywhere;
 }
-#network-audit h3 { margin:0; font:550 16px/1.5 var(--display); letter-spacing:-.4px }
-#network-audit h3::before {
+:is(#network-audit,#network-summary) h3 { margin:0; font:550 16px/1.5 var(--display); letter-spacing:-.4px }
+:is(#network-audit,#network-summary) h3::before {
     content:"";
     display:inline-block;
     width:9px;
@@ -103,6 +103,37 @@
     vertical-align:2px;
 }
 #network-audit>.audit-muted,.site-audit .sample-coverage { margin-top:7px }
+.run-metrics {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:10px 24px;
+    margin:15px 0;
+    padding:13px 0;
+    border-block:1px solid var(--line);
+}
+.run-metrics div { display:grid; gap:5px; align-content:space-between; color:var(--muted); font-size:13px }
+.run-metrics strong { color:var(--ink); font:550 16px/1.5 var(--display) }
+#network-summary h4 { margin:15px 0 7px; color:var(--muted); font-size:13px; font-weight:650 }
+.run-group { margin:4px 0; background:var(--bg); border-radius:4px; padding:0 12px; font-size:14px }
+.run-group summary { display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 0; font-weight:700; cursor:pointer }
+.run-group summary::before { content:'+'; color:var(--violet); font:550 16px var(--display) }
+.run-group[open] summary::before { content:'−' }
+.run-group summary small { margin-left:auto; color:var(--muted); white-space:nowrap; font-size:12px; font-weight:550 }
+.run-group[open] { padding-bottom:7px }
+.run-group[data-kind=error] { border-left:3px solid var(--accent-amber) }
+.run-links { display:flex; flex-wrap:wrap; gap:3px 20px; margin-top:5px }
+.run-links button { text-align:left; overflow-wrap:anywhere; max-width:100% }
+.run-caution { font-size:13px; color:var(--violet) }
+.run-scope { margin-top:12px }
+.diagnostics-web { scroll-margin-block-start:90px }
+@media (max-width:760px) {
+    .run-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:11px 0 }
+    .run-metrics strong { font-size:14px }
+    .run-group { padding-inline:9px; font-size:13px }
+    .run-group summary { gap:8px }
+    .run-group summary small { font-size:11px }
+    .run-links button { min-height:44px }
+}
 .auto-site,.auto-counts,.daily-counts,.daily-counts span,.daily-group {
     display:flex;
     flex-wrap:wrap;
@@ -133,8 +164,8 @@
 .site-audit .auto-note>summary { padding:8px; font-size:12px }
 #network-audit .signal-breakdown { margin-bottom:0 }
 @media (max-width:760px) {
-    #network-audit { padding:12px }
-    #network-audit h3 { font-size:14px }
+    :is(#network-audit,#network-summary) { padding:12px }
+    :is(#network-audit,#network-summary) h3 { font-size:14px }
     #network-audit>.audit-bar,.auto-counts,.auto-site { gap:2px 14px }
     .auto-site .form-control,.auto-site strong { width:100% }
     .auto-site .audit-link:first-of-type { margin-left:0 }

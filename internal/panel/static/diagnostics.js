@@ -31,6 +31,84 @@
         if (className) el.className = className;
         return el;
     }
+    // Keep the selected run independent from the current proxy map. Opening
+    // evidence navigates within this page, never to the reported URL.
+    const overview=document.getElementById('network-summary');
+    function showResponse(index) {
+        const response=document.getElementById('diagnostics-web-results').children[index];
+        if (!response) return;
+        response.open=true;
+        response.querySelector('summary').focus({preventScroll:true});
+        response.scrollIntoView({block:'start'});
+    }
+    function renderSummary(job) {
+        const summary=RouterSiteAudit.reportSummary(job);
+        const expanded=new Set([...overview.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+        overview.replaceChildren();
+        overview.hidden=!summary;
+        if (!summary) return;
+        const heading=element('div',undefined,'audit-bar');
+        heading.append(element('h3','Сводка проверки'));
+        if (summary.state!=='done') heading.append(element('strong','Неполный результат','run-caution'));
+        overview.append(heading);
+        const web=job.report.web || [];
+        const metrics=element('div',undefined,'run-metrics');
+        function metric(name,n,total) {
+            const item=element('div');
+            item.append(element('span',name),element('strong',total ? n+' из '+total : 'Нет данных'));
+            metrics.append(item);
+        }
+        const certs=web.filter(w=>w.certificate);
+        metric('IP в проверке',summary.tested,summary.dns);
+        metric('Ответы HTTP и HTTPS',summary.responses,summary.web);
+        metric('Успешные проверки TLS',certs.filter(w=>w.certificate.valid).length,certs.length);
+        metric('Успешные подключения TCP',summary.open,summary.connections);
+        overview.append(metrics);
+        function group(title,indexes,kind,notes) {
+            const detail=element('details',undefined,'run-group');
+            detail.dataset.key=JSON.stringify([job.id,kind,title]);
+            detail.dataset.kind=kind;
+            detail.open=expanded.has(detail.dataset.key);
+            const label=element('summary',title);
+            label.append(element('small','Записей · '+indexes.length));
+            detail.append(label);
+            if (notes) {
+                for (const note of new Set(notes.filter(Boolean))) detail.append(element('p',note,'audit-muted'));
+            }
+            const links=element('div',undefined,'run-links');
+            for (const i of indexes) {
+                const item=web[i];
+                const link=element('button',[item.url,item.ip,item.status ? 'HTTP '+item.status : 'Нет ответа'].filter(Boolean).join(' · ')+' →','audit-link');
+                link.type='button';
+                link.onclick=()=>showResponse(i);
+                links.append(link);
+            }
+            detail.append(links);
+            overview.append(detail);
+        }
+        if (summary.errors) {
+            const failed=web.map((item,i)=>item.error || !item.status ? i : -1).filter(i=>i>=0);
+            group('Неполные ответы и ошибки соединения',failed,'error',failed.map(i=>web[i].error));
+        }
+        if (!summary.web) {
+            overview.append(element('p','В этом запуске нет результатов проверки HTTP и HTTPS.','audit-muted'));
+        } else if (!summary.warnings.length && !summary.errors && summary.state==='done') {
+            overview.append(element('p','В полученных ответах нет предупреждений по выполненным проверкам.','audit-muted'));
+        }
+        for (const [kind,rows] of [['warning',summary.warnings],['info',summary.notices]]) {
+            if (!rows.length) continue;
+            const label=kind==='warning' ? 'Замечания' : 'Сведения';
+            overview.append(element('h4',label+' · '+rows.length));
+            for (const {title,indexes} of rows) {
+                const notes=indexes.flatMap(i=>web[i].findings.filter(f=>f.level===kind && f.title===title).map(f=>f.detail));
+                group(title,indexes,kind,notes);
+            }
+        }
+        if (assets.normalize(summary.host)) {
+            overview.append(element('p','Результат относится к самому IP. Сайты с разными доменными именами на этом адресе могут отвечать по-разному.','audit-muted run-scope'));
+        }
+    }
+
     function active() { return data.jobs.find(job => ['running','stopping'].includes(job.state)); }
     function selectedJob() { return data.jobs.find(job => job.id === selected) || data.jobs[0]; }
     function render() {
@@ -58,6 +136,7 @@
             button.onclick = () => { selected = entry.id; render(); };
             row.append(button); history.append(row);
         }
+        renderSummary(job);
         if (!job) return;
         document.getElementById('diagnostics-report-title').textContent = job.target;
         document.getElementById('diagnostics-report-meta').textContent = `${time.format(new Date(job.startedAt))} · ${states[job.state]}`;
@@ -69,7 +148,7 @@
         web.replaceChildren();
         const result = job.report;
         if (result) {
-            for (const ip of result.addresses) {
+            for (const ip of result.addresses || []) {
                 const addr=element('dd',ip);
                 appendIP(addr,ip);
                 if (!assets.os(ip)) addr.append(element('div','ОС неизвестна','asset-meta'));
@@ -79,9 +158,9 @@
                     review.onclick=()=>window.dispatchEvent(new CustomEvent('router-ip-review',{detail:{ip}}));
                     addr.append(review);
                 }
-                addresses.append(element('dt',result.testedAddresses.includes(ip) ? 'Проверен' : 'Адрес DNS'),addr);
+                addresses.append(element('dt',result.testedAddresses?.includes(ip) ? 'Проверен' : 'Адрес DNS'),addr);
             }
-            for (const item of result.web) {
+            for (const item of result.web || []) {
                 const detail = element('details', undefined, 'diagnostics-web'); detail.dataset.key = `${job.id}:${item.url}:${item.ip}`;
                 detail.open = openDetails.has(detail.dataset.key) || result.web.length === 1;
                 const summary = element('summary'); summary.append(element('span',item.url), element('span',item.status ? `HTTP ${item.status}` : 'Нет ответа'));
@@ -92,7 +171,7 @@
                     detail.append(element('p',[cert.protocol, cert.notAfter && !cert.notAfter.startsWith('0001') ? `Сертификат до ${time.format(new Date(cert.notAfter))}` : '', cert.issuer].filter(Boolean).join(' · '),'diagnostics-web-meta'));
                 }
                 const findings = element('ul',undefined,'diagnostics-findings');
-                const all = [...item.findings];
+                const all = [...(item.findings || [])];
                 if (item.error) all.unshift({level:'warning',title:'Не удалось получить HTTP-ответ',detail:item.error});
                 for (const finding of all) {
                     const row = element('li'); row.dataset.level = finding.level;
@@ -178,7 +257,18 @@
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
     window.addEventListener('router-audit-mode', () => {
-        if (section.hidden) clearTimeout(timer);
-        else refresh();
+        if (section.hidden) {
+            clearTimeout(timer);
+            if (location.hash==='#network') window.history.replaceState(null,'',location.pathname+location.search);
+        } else {
+            if (location.hash!=='#network') window.history.replaceState(null,'','#network');
+            refresh();
+        }
     });
+    function openNetwork() {
+        const tab=document.getElementById('tab-network');
+        if (location.hash==='#network' && !tab.hidden && section.hidden) tab.click();
+    }
+    window.addEventListener('hashchange',openNetwork);
+    openNetwork();
 })();

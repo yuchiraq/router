@@ -30,7 +30,34 @@
         return [...names];
     }
 
-    // The automatic view uses only configured routes, never uploaded files.
+    // One run is self-contained. Group repeated messages from its HTTP
+    // responses without requiring a map, a route, or a file. The indexes
+    // point into this run only. Never copy raw request or response fields.
+    function reportSummary(job) {
+        const report=job?.report;
+        if (!report) return null;
+        const web=report.web || [], ports=report.ports || [];
+        const warnings=new Map(), notices=new Map();
+        for (const [index,item] of web.entries()) {
+            for (const finding of item.findings || []) {
+                const groups=finding.level==='warning' ? warnings : finding.level==='info' ? notices : null;
+                if (!groups || !finding.title) continue;
+                if (!groups.has(finding.title)) groups.set(finding.title,{title:finding.title,indexes:[]});
+                const group=groups.get(finding.title);
+                if (group.indexes.at(-1)!==index) group.indexes.push(index);
+            }
+        }
+        return {
+            host:report.host || job.target, state:job.state,
+            dns:report.addresses?.length || 0, tested:report.testedAddresses?.length || 0,
+            connections:ports.length, open:ports.filter(p=>p.state==='open').length,
+            web:web.length, responses:web.filter(w=>w.status).length,
+            errors:web.filter(w=>w.error || !w.status).length,
+            warnings:[...warnings.values()], notices:[...notices.values()]
+        };
+    }
+
+    // Only the additional proxy data requires a configured route.
     // A domain is an exact key. IP matches can have several distinct owners.
     function matchingSites(sites,target) {
         const name = RouterZone.normalizeHost(target);
@@ -116,19 +143,14 @@
             const box=networkPanel;
             const expanded=new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.key));
             box.replaceChildren();
-            box.hidden=!target;
-            if (!target) { lastTarget=networkSite=''; return; }
-            const matches=matchingSites(sites,target);
+            const matches=at && target ? matchingSites(sites,target) : [];
+            box.hidden=!matches.length;
+            if (box.hidden) { lastTarget=networkSite=''; return; }
             const head=node('div',undefined,'audit-bar');
-            head.append(node('h3','Автопроверка Router'));
+            head.append(node('h3','Мониторинг маршрута'));
             if (at) head.append(node('small','Текущие данные · '+stamp(at),'audit-muted'));
             box.append(head);
             if (error) box.append(node('p','Не удалось обновить данные Router.','audit-muted'));
-            if (!at || !matches.length) {
-                if (at || !error) box.append(node('p',!at ? 'Собираем результаты…' :
-                    'Нет связанного маршрута Router. Для проверки разметки и входящих запросов нужен настроенный сайт.','audit-muted'));
-                return;
-            }
             if (lastTarget!==target) networkSite='';
             lastTarget=target;
             const site=matches.find(s=>s.name===networkSite) || matches[0];
@@ -257,5 +279,5 @@
         }
         return {review,siteReports,network};
     }
-    globalThis.RouterSiteAudit=Object.freeze({mount,summarize,roles,matchingSites,automatic,signalNames});
+    globalThis.RouterSiteAudit=Object.freeze({mount,summarize,roles,matchingSites,automatic,signalNames,reportSummary});
 })();
