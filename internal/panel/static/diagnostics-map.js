@@ -82,7 +82,7 @@
         return el;
     }
     function mode(next) {
-        const wasNetwork = current === 'network';
+        if (resultsDialog.open) resultsDialog.close();
         current = next;
         if (next==='data' && !archive) offerAddress();
         for (const tab of tabs) {
@@ -91,13 +91,12 @@
             tab.setAttribute('aria-selected', String(active));
             $(tab.getAttribute('aria-controls')).hidden = !active;
         }
-        $('audit-refresh').parentElement.hidden = !!archive || ['network','history'].includes(next);
-        $('audit-time').hidden = !!archive || ['network','history'].includes(next);
-        $('review-console').hidden = !!archive || !['map','fixes'].includes(next);
+        $('audit-refresh').parentElement.hidden = !!archive || next==='history';
+        $('audit-time').hidden = !!archive || next==='history';
+        $('review-console').hidden = !!archive || next!=='map';
         window.dispatchEvent(new Event('router-tabs-change'));
         window.dispatchEvent(new Event('router-audit-mode'));
-        if (wasNetwork && next !== 'network') refresh();
-        if (next==='network') renderNetwork();
+        if (next==='map') renderNetwork();
     }
     tabs.forEach(tab => {
         tab.onclick = () => mode(tab.id.slice(4));
@@ -174,6 +173,7 @@
     }});
     function openIP(value) {
         if (archive || !assets.normalize(value)) return;
+        window.dispatchEvent(new Event('router-network-collapse'));
         treeOpen=false;
         jump('map');
         selected=RouterZone.normalizeHost(value);
@@ -184,20 +184,21 @@
     window.addEventListener('router-ip-review',({detail})=>openIP(detail?.ip));
     let networkKey='', networkTarget='', refreshAfterJob=false, updateFailed=false;
     function renderNetwork() {
-        if (current==='network' && !archive) {
+        if (current==='map' && !archive && !$('check-output').hidden) {
             webAudit.network(networkTarget,model.sites,live?.at,updateFailed);
         }
     }
     window.addEventListener('router-network-result',({detail})=>{
-        if (archive || current!=='network' || networkKey===detail.key) return;
+        if (archive || current!=='map' || networkKey===detail.key) return;
         networkKey=detail.key;
         networkTarget=detail.target;
         renderNetwork();
-        if (!networkTarget) return;
+        if (!networkTarget || !detail.complete) return;
         // A report may finish while the previous map request is still in flight.
         if (pending) refreshAfterJob=true;
         else refresh();
     });
+    window.addEventListener('router-network-view',renderNetwork);
     compact.onchange = () => renderMap(true);
     function renderMap(keepSite = false) {
         const text = $('map-search').value, filter = $('map-filter').value;
@@ -246,6 +247,7 @@
         renderDetail(site);
     }
     function openSite(name) {
+        window.dispatchEvent(new Event('router-network-collapse'));
         const site = view().sites.find(s => s.name === name);
         if (!site) {
             RouterUI.announce('Этот сайт отсутствует в текущей карте Router.',true);
@@ -391,6 +393,14 @@
     $('map-import').onclick = () => jump('data');
 
 
+    const resultsDialog=$('results-dialog');
+    $('results-close').onclick=()=>resultsDialog.close();
+    resultsDialog.addEventListener('click',event=>{
+        if (event.target!==resultsDialog) return;
+        const bounds=resultsDialog.getBoundingClientRect();
+        if (event.clientX<bounds.left || event.clientX>bounds.right ||
+            event.clientY<bounds.top || event.clientY>bounds.bottom) resultsDialog.close();
+    });
     function showFixes(domain = '', subtree = false, issuesOnly = false) {
         fixDomain = domain;
         branchFixes = subtree;
@@ -399,7 +409,8 @@
         $('fix-filter').value = domain && !issuesOnly ? 'all' : 'issues';
         fixPage = 0;
         renderFixes();
-        jump('fixes');
+        if (!resultsDialog.open) resultsDialog.showModal();
+        resultsDialog.scrollTop=0;
     }
     function renderFixes() {
         const container = $('fix-results');
@@ -500,7 +511,6 @@
             counts.append(item);
         }
         renderMap();
-        renderFixes();
         renderChanges();
         renderReports();
         renderReview();
@@ -624,7 +634,7 @@
         $('archive-bar').hidden = !open;
         $('archive-label').textContent = open ? 'Снимок из файла · ' + stamp(baseline.at) : '';
         $('map-filter').querySelector('[value=flagged]').hidden=open;
-        $('tab-history').hidden=$('tab-hosts').hidden=$('tab-network').hidden = $('tab-data').hidden = $('map-import').hidden = open;
+        $('tab-history').hidden=$('tab-data').hidden=$('map-import').hidden=$('map-checks').hidden=open;
         $('map-search').value = $('fix-query').value = $('fix-source').value = fixDomain = selected = '';
         $('map-filter').value = 'all';
         $('fix-filter').value = 'issues';
@@ -708,7 +718,7 @@
                 activity:topology.activity, activityAt:topology.activityAt}});
             if (recheck) RouterUI.announce('Самопроверка завершена. Замечаний — ' + audit.review.history[0].issues);
             if (!audit.review && !recheck) setTimeout(() => {
-                if (!archive && !live?.review && ['map','fixes','hosts'].includes(current) && !document.hidden) refresh();
+                if (!archive && !live?.review && current==='map' && !document.hidden) refresh();
             }, 7000);
             updateFailed=false;
             $('audit-time').textContent = 'Данные Router · ' + stamp(topology.checkedAt);
@@ -736,9 +746,8 @@
     // Keep an open map current when a new observation arrives. This only
     // refreshes the admin data, and stops when the tab isn't visible.
     setInterval(() => {
-        if (archive || document.hidden || !['map','hosts','network'].includes(current)) return;
-        if (current==='network' && (!networkTarget || $('network-audit').contains(document.activeElement))) return;
-        if ($('host-list').contains(document.activeElement)) return;
+        if (archive || document.hidden || current!=='map' || resultsDialog.open ||
+            $('map-checks').contains(document.activeElement)) return;
         if (current === 'map' && ($('domain-root').matches(':focus') || $('domain-panel').contains(document.activeElement) ||
             $('map-workspace').contains(document.activeElement) || $('ip-review').contains(document.activeElement) ||
             document.querySelector('.site-issue[open],.site-audit details[open]'))) return;

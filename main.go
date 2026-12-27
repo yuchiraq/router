@@ -181,6 +181,7 @@ func main() {
 		panelMux.HandleFunc("/diagnostics/data", panelHandler.DiagnosticsData)
 		panelMux.HandleFunc("/diagnostics/map", panelHandler.DiagnosticsMap)
 		panelMux.HandleFunc("/diagnostics/history", panelHandler.DiagnosticsHistory)
+		panelMux.HandleFunc("/diagnostics/protection", panelHandler.DiagnosticsProtection)
 		panelMux.HandleFunc("/diagnostics/visits", panelHandler.DiagnosticsVisits)
 		panelMux.HandleFunc("/diagnostics/addresses", panelHandler.DiagnosticAddresses)
 		panelMux.HandleFunc("/diagnostics/local", panelHandler.DiagnosticsLocal)

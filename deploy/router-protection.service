@@ -1,0 +1,28 @@
+[Unit]
+Description=Read local security service status for Router
+After=fail2ban.service
+
+[Service]
+Type=oneshot
+User=root
+Group=yc_162
+ExecStart=/usr/bin/python3 -I /usr/local/lib/router-protection/status.py
+RuntimeDirectory=router-protection
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+IPAddressDeny=any
+LockPersonality=true
+MemoryDenyWriteExecute=true

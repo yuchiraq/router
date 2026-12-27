@@ -247,7 +247,7 @@ button,a { -webkit-tap-highlight-color:transparent }
 .domain-switch button[aria-pressed=true] { color:var(--ink); background:var(--bg); box-shadow:0 0 0 1px var(--line) }
 .domain-select:hover:not([aria-pressed=true]),.map-list-row:hover:not([aria-pressed=true]),
 .diagnostics-table tbody tr:hover,.diagnostics-history button:hover { background:var(--brand-soft) }
-.map-frame,#domain-card,#domain-outline,#ip-compare,.host-server { border-radius:6px }
+.map-frame,#domain-card,#domain-outline,#ip-compare { border-radius:6px }
 .diagnostics-page .audit-section h2,.diagnostics-section-heading h2,.diagnostics-history h2 {
     font-size:clamp(19px,1.8vw,23px);
     font-weight:750;
@@ -255,10 +255,12 @@ button,a { -webkit-tap-highlight-color:transparent }
     line-height:1.35;
 }
 .audit-section p { line-height:1.7 }
-.audit-data-row h3,.host-server h3 { letter-spacing:-.35px; font-size:17px }
+.audit-data-row h3 { letter-spacing:-.35px; font-size:17px }
 .fix-row summary:hover strong,.fix-row[open] summary::after,.diagnostics-web[open] summary::after { color:var(--violet) }
 .fix-row .map-facts { background:var(--panel) }
-.diagnostics-form { border:1px solid var(--line); background:var(--panel); padding:22px; border-radius:6px; gap:10px }
+.diagnostics-form { border:1px solid var(--line); background:var(--panel); padding:14px 16px 8px; border-radius:6px; gap:8px }
+.check-line .btn[aria-expanded=true] { border-color:var(--violet); background:var(--brand-soft) }
+#results-title { font:550 clamp(16px,1.8vw,21px)/1.35 var(--display); letter-spacing:-.035em }
 .ip-credit { padding-top:18px; border-top:1px solid var(--line) }
 
 @media (max-width:980px) {
@@ -287,7 +289,7 @@ button,a { -webkit-tap-highlight-color:transparent }
     .audit-counts { margin:10px 0 14px; gap:10px }
     .diagnostics-page .audit-counts>* { padding:10px 12px }
     .audit-counts strong { font-size:1.75rem }
-    .diagnostics-form { padding:16px }
+    .diagnostics-form { padding:12px 12px 6px }
     .domain-switch button { min-height:40px }
     .audit-tools>.form-control,.form-control { font-size:1rem }
 }

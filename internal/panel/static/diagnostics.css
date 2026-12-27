@@ -1,10 +1,16 @@
 .diagnostics-page {min-width:0}
 .diagnostics-page h2 {font-size:1.05rem;margin:0}
 .diagnostics-page h3 {font-size:.9375rem;margin:0;overflow-wrap:anywhere}
-.diagnostics-form {display:grid;gap:16px;border-block:1px solid var(--border-color);padding:20px 0}
-.diagnostics-target-row {display:flex;gap:10px;margin-top:8px;align-items:stretch}
-.diagnostics-target-row input {min-width:0;flex:1}
-.diagnostics-target-row .btn {display:flex;align-items:center;gap:8px;flex-shrink:0}
+#map-checks {margin-top:14px}
+.diagnostics-form {display:grid;grid-template-columns:minmax(0,1fr)}
+.check-line {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px}
+.check-line label {align-self:center;font-weight:700;margin-right:6px}
+.check-caption {display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
+.check-caption .diagnostics-permission {min-height:36px;font-size:.8125rem}
+.check-caption .audit-link {margin-left:auto}
+#check-options {padding-block:4px 12px;border-block:1px solid var(--border-color)}
+#check-options p {margin-top:6px}
+#check-output {margin-bottom:20px}
 .diagnostics-options {display:flex;gap:8px 24px;flex-wrap:wrap;border:0;padding:0;margin:0}
 .diagnostics-options legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .diagnostics-options label,.diagnostics-permission,.diagnostics-filter {display:flex;align-items:center;gap:8px;min-height:44px;font-size:.875rem}
@@ -12,7 +18,7 @@
 .diagnostics-port-options {max-width:780px;font-size:.8125rem;color:var(--text-secondary)}
 .diagnostics-port-options summary {cursor:pointer;min-height:34px;padding:4px 0}
 .diagnostics-port-options input {margin-top:8px;width:100%}
-.diagnostics-form .status-line {margin:0;min-height:1.5em}
+.diagnostics-form .status-line {margin:0;min-height:1.5em;overflow-wrap:anywhere;font-size:.8125rem}
 .diagnostics-results {padding:24px 0 16px}
 .diagnostics-section-heading,.diagnostics-report-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .diagnostics-section-heading .btn {display:flex;align-items:center;gap:8px}
@@ -58,4 +64,19 @@
 .diagnostics-history button span {overflow-wrap:anywhere;min-width:0}
 .diagnostics-history small {color:var(--text-secondary);white-space:nowrap;font-size:.75rem}
 .diagnostics-scope {font-size:.75rem;line-height:1.65;max-width:850px;margin-top:24px}
-@media(max-width:600px){.diagnostics-target-row{flex-direction:column}.diagnostics-target-row .btn{justify-content:center}.diagnostics-options{gap:0}.diagnostics-options label{width:100%}.diagnostics-addresses{grid-template-columns:1fr;gap:4px}.diagnostics-addresses dd{margin-bottom:8px}.diagnostics-history button{align-items:flex-start;flex-direction:column;gap:4px}}
+@media(max-width:900px){
+    .check-line {grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+    .check-line label {grid-column:1/-1}
+}
+@media(max-width:680px){
+    .check-line {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .check-line input {grid-column:1/-1}
+    .check-line .btn {gap:5px;padding-inline:6px;overflow-wrap:anywhere}
+    .check-caption .diagnostics-permission {align-items:flex-start}
+    .check-caption .diagnostics-permission input {margin:2px 0 0}
+    .check-caption .audit-link {margin:0;min-height:44px}
+}
+@media(max-width:360px){
+    .check-line .icon {display:none}
+}
+@media(max-width:600px){.diagnostics-options{gap:0}.diagnostics-options label{width:100%}.diagnostics-addresses{grid-template-columns:1fr;gap:4px}.diagnostics-addresses dd{margin-bottom:8px}.diagnostics-history button{align-items:flex-start;flex-direction:column;gap:4px}}

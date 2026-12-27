@@ -199,7 +199,7 @@
         const site=routedSite(sample);
         if (site) {
             const links=box('visit-links');
-            links.append(button('Карточка сайта',()=>openSite(site)),button('Исправления',()=>openSite(site,true)));
+            links.append(button('Карточка сайта',()=>openSite(site)),button('Результаты',()=>openSite(site,true)));
             detail.append(links);
         }
         draw();

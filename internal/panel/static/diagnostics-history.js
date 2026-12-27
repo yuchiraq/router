@@ -244,7 +244,7 @@
         }
         const s=row.state;
         box.append(node('h3',row.ip),node('p',RouterAssets.describe(row.g),'audit-muted'));
-        const badge=s.banned ? (s.auto ? 'Автоблокировка' : 'Заблокирован вручную') : 'Сейчас не заблокирован';
+        const badge=s.banned ? (s.auto ? 'Автоблокировка' : 'Заблокирован вручную') : 'В Router не заблокирован';
         box.append(node('strong',badge+(s.until?' до '+date(s.until):''),s.banned?'geo-blocked':'geo-open'));
         if (s.banned && s.since) box.append(node('div','Начало блокировки · '+date(s.since),'audit-muted'));
         if (s.hits) {
@@ -383,7 +383,7 @@
             ['Уникальные IP',items.length],
             ['Страны',list.filter(c=>c.code.length===2).length],
             ['Имена DNS',new Set(items.flatMap(r=>[...r.names])).size],
-            ['Сейчас в бане',items.filter(r=>r.state.banned).length]
+            ['Бан Router',items.filter(r=>r.state.banned).length]
         ];
         $('counts').replaceChildren(...metrics.map(([label,count])=>{
             const el=node('div');
@@ -513,7 +513,9 @@
     function openLink() {
         if (!/^#history(?:\?|$)/.test(location.hash) || document.getElementById('tab-history').hidden) return;
         reset();
-        deepLink=RouterAssets.normalize(new URLSearchParams(location.hash.split('?')[1]).get('ip') || '');
+        const params=new URLSearchParams(location.hash.split('?')[1]);
+        document.getElementById('protection').open=params.get('protection')==='1';
+        deepLink=RouterAssets.normalize(params.get('ip') || '');
         pendingScroll=!!deepLink;
         document.getElementById('tab-history').click();
 

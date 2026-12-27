@@ -1,5 +1,32 @@
 (() => {
-    const section = document.getElementById('audit-network');
+    const section = document.getElementById('map-checks');
+    const onMap=()=>!section.hidden && !document.getElementById('audit-map').hidden;
+    const output=document.getElementById('check-output');
+    const outputToggle=document.getElementById('check-output-toggle');
+    const optionsToggle=document.getElementById('check-options-toggle');
+    const optionsPanel=document.getElementById('check-options');
+    optionsToggle.onclick=()=>{
+        optionsPanel.hidden=!optionsPanel.hidden;
+        optionsToggle.setAttribute('aria-expanded',String(!optionsPanel.hidden));
+    };
+    function showOutput(show) {
+        output.hidden=!show;
+        outputToggle.setAttribute('aria-expanded',String(show));
+        outputToggle.textContent=show?'Свернуть результаты':'Результаты и история';
+        if (show) window.dispatchEvent(new Event('router-network-view'));
+        else if (location.hash==='#network') window.history.replaceState(null,'',location.pathname+location.search);
+    }
+    outputToggle.onclick=()=>{
+        showOutput(output.hidden);
+        if (!output.hidden) refresh();
+        else schedule();
+    };
+    document.getElementById('check-hide').onclick=()=>{
+        showOutput(false);
+        outputToggle.focus();
+        section.scrollIntoView({block:'start'});
+    };
+    window.addEventListener('router-network-collapse',()=>showOutput(false));
     const form = document.getElementById('diagnostics-form');
     const start = document.getElementById('diagnostics-start');
     const cancel = document.getElementById('diagnostics-cancel');
@@ -123,6 +150,7 @@
         const key = JSON.stringify([data.jobs,job?.id,onlyOpen.checked,data.addressBook,data.host]);
         window.dispatchEvent(new CustomEvent('router-network-result',{detail:{
             key:job ? job.id+'|'+job.state : '',
+            complete:job?.state==='done',
             target:job?.report?.host || RouterZone.normalizeHost(job?.target)
         }}));
         if (key === rendered) return;
@@ -221,23 +249,25 @@
     }
     function schedule() {
         clearTimeout(timer);
-        if (!expired && !document.hidden && !section.hidden) timer = setTimeout(refresh,active() ? 2000 : data.retryIn ? 3000 : 15000);
+        if (!expired && !document.hidden && onMap() && (!output.hidden || active() || data.retryIn)) timer = setTimeout(refresh,active() ? 2000 : data.retryIn ? 3000 : 15000);
     }
     async function refresh() {
-        if (busy || document.hidden || section.hidden) {schedule();return;}
+        if (busy || document.hidden || !onMap() || (output.hidden && !active() && !data.retryIn)) {schedule();return;}
         busy=true;
         try {data=await request('/diagnostics/data');busy=false;render();}
-        catch(error){status.textContent=window.RouterUI.errorMessage(error);start.disabled=true;}
+        catch(error){status.textContent=window.RouterUI.errorMessage(error);start.disabled=expired || !!active() || data.retryIn > 0;}
         finally{busy=false;schedule();}
     }
     form.addEventListener('submit',async event=>{
         event.preventDefault();
-        if (busy || active()) return;
+        if (!onMap() || busy || active()) return;
         busy=true; start.disabled=true; clearTimeout(timer);
         try{
             const options={target:document.getElementById('diagnostics-target').value.trim(),ports:document.getElementById('diagnostics-port-list').value,checkPorts:document.getElementById('diagnostics-ports').checked,checkWeb:document.getElementById('diagnostics-web').checked,authorized:document.getElementById('diagnostics-authorized').checked};
             data=await request('/diagnostics/run',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-Router-Request':'1'},body:JSON.stringify(options)});
-            selected=data.jobs[0]?.id;busy=false;render();
+            selected=data.jobs[0]?.id;busy=false;
+            if (onMap()) showOutput(true);
+            render();
         }catch(error){busy=false;render();status.textContent=window.RouterUI.errorMessage(error);}
         finally{busy=false;schedule();}
     });
@@ -249,7 +279,7 @@
         finally{busy=false;schedule();}
     };
     onlyOpen.onchange=render;
-    window.addEventListener('router-inventory-changed',()=>{rendered=undefined;if (!section.hidden) render();});
+    window.addEventListener('router-inventory-changed',()=>{rendered=undefined;if (onMap()) render();});
     download.onclick=()=>{
         const job=selectedJob();if(!job?.report)return;
         const url=URL.createObjectURL(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}));
@@ -257,17 +287,17 @@
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
     window.addEventListener('router-audit-mode', () => {
-        if (section.hidden) {
+        if (!onMap()) {
             clearTimeout(timer);
             if (location.hash==='#network') window.history.replaceState(null,'',location.pathname+location.search);
-        } else {
-            if (location.hash!=='#network') window.history.replaceState(null,'','#network');
-            refresh();
-        }
+        } else refresh();
     });
     function openNetwork() {
-        const tab=document.getElementById('tab-network');
-        if (location.hash==='#network' && !tab.hidden && section.hidden) tab.click();
+        if (location.hash!=='#network' || section.hidden) return;
+        if (!onMap()) document.getElementById('tab-map').click();
+        showOutput(true);
+        refresh();
+        section.scrollIntoView({block:'start'});
     }
     window.addEventListener('hashchange',openNetwork);
     openNetwork();
