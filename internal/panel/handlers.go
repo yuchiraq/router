@@ -16,6 +16,7 @@ import (
 	"router/internal/logstream"
 	"router/internal/notify"
 	"router/internal/reputation"
+	"router/internal/securitychanges"
 	"router/internal/stats"
 	"router/internal/storage"
 
@@ -36,27 +37,29 @@ var upgrader = websocket.Upgrader{
 
 // Handler holds all dependencies for the web panel
 type Handler struct {
-	ipDB        *inventory.IPDB
-	lists       *reputation.Lists
-	store       *storage.RuleStore
-	adminStore  *storage.AdminStore
-	auth        *authState
-	templates   map[string]*template.Template
-	stats       *stats.Stats
-	broadcaster *logstream.Broadcaster
-	ipStore     *storage.IPReputationStore
-	backupStore *storage.BackupStore
-	notifyStore *storage.NotificationStore
-	gptStore    *storage.GPTStore
-	gptClient   *gpt.Client
-	notifier    *notify.TelegramNotifier
-	diskMonitor *notify.DiskMonitor
-	speedTest   *SpeedTest
-	passkeys    *Passkeys
-	diagnostics *Diagnostics
-	history     *history.Store
-	activity    siteWindow
-	reviews     *reviewMonitor
+	hostMonitoring bool
+	ipDB           *inventory.IPDB
+	lists          *reputation.Lists
+	store          *storage.RuleStore
+	adminStore     *storage.AdminStore
+	auth           *authState
+	templates      map[string]*template.Template
+	stats          *stats.Stats
+	broadcaster    *logstream.Broadcaster
+	ipStore        *storage.IPReputationStore
+	backupStore    *storage.BackupStore
+	notifyStore    *storage.NotificationStore
+	gptStore       *storage.GPTStore
+	gptClient      *gpt.Client
+	notifier       *notify.TelegramNotifier
+	diskMonitor    *notify.DiskMonitor
+	speedTest      *SpeedTest
+	passkeys       *Passkeys
+	diagnostics    *Diagnostics
+	history        *history.Store
+	securityLog    *securitychanges.Store
+	activity       siteWindow
+	reviews        *reviewMonitor
 }
 
 func (h *Handler) SetDiskMonitor(m *notify.DiskMonitor) { h.diskMonitor = m }
@@ -180,14 +183,22 @@ func (h *Handler) Index(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		w.Header().Set("Cache-Control", "no-store")
 		rules := h.store.All()
 		panelHosts := map[string]bool{}
+		projects := availableGoProjects()
+		autoProjects := map[string]string{}
 		for _, rule := range rules {
 			panelHosts[rule.Host] = h.store.IsPanelTarget(rule.Target)
+			auto := *rule
+			auto.GoProject = ""
+			autoProjects[rule.Host] = resolvedGoProject(&auto, projects)
 		}
 		data := map[string]interface{}{
 			"Rules":           rules,
 			"PanelHosts":      panelHosts,
+			"GoProjects":      projects,
+			"AutoProjects":    autoProjects,
 			"MaintenanceMode": h.store.IsMaintenanceMode(),
 		}
 		h.render(w, r, "index", data)
@@ -263,15 +274,7 @@ func (h *Handler) AddRule(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if _, exists := h.store.GetRule(host); exists {
-			http.Error(w, "Маршрут с таким доменом уже существует", http.StatusConflict)
-			return
-		}
-		if err := h.store.Add(host, target); err != nil {
-			http.Error(w, "Не удалось сохранить маршрут на диск", http.StatusInternalServerError)
-			return
-		}
-		http.Redirect(w, r, "/", http.StatusFound)
+		h.createRoute(w, r, host, target)
 	}).ServeHTTP(w, r)
 }
 
@@ -779,7 +782,7 @@ func (h *Handler) SaveNotificationsConfig(w http.ResponseWriter, r *http.Request
 			return
 		}
 		events := map[string]bool{}
-		for _, k := range []string{"unknown_host", "suspicious_probe", "blocked_ip_hit", "auto_ban", "manual_ban", "manual_unban", "manual_remove", "backup_success", "backup_failure", "test", "disk_usage", "service_unavailable"} {
+		for _, k := range []string{"unknown_host", "suspicious_probe", "blocked_ip_hit", "auto_ban", "manual_ban", "manual_unban", "manual_remove", "backup_success", "backup_failure", "test", "disk_usage", "service_unavailable", "security_changes"} {
 			events[k] = r.FormValue("event_"+k) == "on"
 		}
 		quietStart, _ := strconv.Atoi(r.FormValue("quietStart"))

@@ -19,6 +19,7 @@ TOOLS = {
     "openssh-server": "ssh",
     "unattended-upgrades": "unattended-upgrades",
     "rkhunter": None,
+    "lynis": None,
     "auditd": "auditd",
     "clamav-daemon": "clamav-daemon",
     "sshguard": "sshguard",

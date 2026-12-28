@@ -58,3 +58,10 @@ test('World map uses local two-letter paths including small countries and French
         assert.match(path,/^M[-0-9.MmlLhHvVzZ ,]+[zZ]$/);
     }
 });
+test('SSH alone remains searchable without counting it as a website ban',()=>{
+  const {items}=index({...fixture,current:{[ip]:{ssh:{since:now}}},events:[]},90);
+  assert.equal(items.length,1);
+  assert.equal(items[0].last,Date.parse(now));
+  assert.equal(match(items[0],'ssh','беларусь'),true);
+  assert.equal(match(items[0],'banned',''),false);
+});

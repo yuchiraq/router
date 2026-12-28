@@ -1,0 +1,32 @@
+[Unit]
+Description=Check approved local Go projects with the offline advisory database
+
+[Service]
+Type=oneshot
+User=yc_162
+Group=yc_162
+Environment=GOMODCACHE=/home/yc_162/go/pkg/mod
+CacheDirectory=router-go-health
+CacheDirectoryMode=0700
+RuntimeDirectory=router-go-health
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ExecStart=/usr/bin/python3 -I /usr/local/lib/router-protection/go-health.py
+TimeoutStartSec=9min
+MemoryMax=2G
+LimitFSIZE=96M
+Nice=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+UMask=0027

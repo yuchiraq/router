@@ -17,6 +17,7 @@ import (
 type localCheck = inventory.Check
 
 type localReport struct {
+	Audits    []auditGroup    `json:"audits,omitempty"`
 	Review    *reviewSnapshot `json:"review,omitempty"`
 	CheckedAt time.Time       `json:"checkedAt"`
 	Checks    []localCheck    `json:"checks"`
@@ -34,7 +35,11 @@ func (h *Handler) DiagnosticsLocal(w http.ResponseWriter, r *http.Request) {
 		// the address that happened to receive this particular connection.
 		server, _ := r.Context().Value(http.ServerContextKey).(*http.Server)
 		now := time.Now().UTC()
-		writeJSON(w, localReport{CheckedAt: now, Review: h.reviews.snapshot(), Checks: h.localChecks(server, now)})
+		var audits []auditGroup
+		if h.hostMonitoring {
+			audits = readHostHealth(now).mapGroups(h.store.All())
+		}
+		writeJSON(w, localReport{Audits: audits, CheckedAt: now, Review: h.reviews.snapshot(), Checks: h.localChecks(server, now)})
 	}).ServeHTTP(w, r)
 }
 

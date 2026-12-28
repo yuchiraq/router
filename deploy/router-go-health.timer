@@ -1,0 +1,10 @@
+[Unit]
+Description=Check approved local Go projects with the offline advisory database
+
+[Timer]
+OnBootSec=12min
+OnCalendar=*-*-* 03,09,15,21:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

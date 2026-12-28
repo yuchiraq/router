@@ -8,7 +8,7 @@
     const unique = values => [...new Set(values)].sort();
     const identity = row => JSON.stringify([row.source, row.domain, row.scope, row.id]);
 
-    function build({routes = [], records = [], jobs = [], local = [], reports = [], review, activity, activityAt,
+    function build({routes = [], records = [], jobs = [], local = [], reports = [], audits = [], review, activity, activityAt,
         certificateNames = [], domainRoots = {}, references = [], origins = [], at}) {
         const domains = new Map(), checks = [], zone = new Map();
         const get = name => {
@@ -48,6 +48,10 @@
         }
         for (const check of current.values()) {
             if (check.id !== 'routes.transport' || !detailed) add('', 'Router', check);
+        }
+        for (const {domain, source, checks} of audits) {
+            if (domain && !hosts.has(domain)) continue;
+            for (const check of checks) add(domain, source, check);
         }
         for (const {domain, source, checks} of globalThis.RouterWP?.compare(reports) ?? reports) {
             if (domain) get(domain);
@@ -284,7 +288,7 @@
         }
         for (const row of data.checks) {
             if (!row || !levels.includes(row.level) || !optionalDate(row.at) ||
-                !['Router','Сервис','HTML','DNS','TLS','npm audit','Trivy','WPProbe','WP-CLI','Wapiti'].includes(row.source) ||
+                !['Router','Сервис','HTML','DNS','TLS','npm audit','Trivy','WPProbe','WP-CLI','Wapiti','govulncheck','lynis','ssh-audit','testssl','Ubuntu USN'].includes(row.source) ||
                 !['domain','scope','id','title','fix','verify','evidence'].every(k => typeof row[k] === 'string' && row[k].length <= 4096) ||
                 row.domain && !domains.has(row.domain)) invalid();
             checks.push(row);

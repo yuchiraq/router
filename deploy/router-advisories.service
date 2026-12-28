@@ -1,0 +1,26 @@
+[Unit]
+Description=Refresh public advisory data and local Ubuntu package status
+
+[Service]
+Type=oneshot
+User=yc_162
+Group=yc_162
+StateDirectory=router-go-health
+StateDirectoryMode=0750
+ExecStart=/usr/bin/python3 -I /usr/local/lib/router-protection/advisories.py
+TimeoutStartSec=6min
+MemoryMax=1G
+Nice=15
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+UMask=0027

@@ -1,0 +1,10 @@
+[Unit]
+Description=Read local control state and defensive audit reports
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

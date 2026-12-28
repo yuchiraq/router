@@ -1,0 +1,25 @@
+.route-project {
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    max-width:100%;
+    min-height:28px;
+    border:0;
+    padding:3px 4px;
+    background:transparent;
+    border-radius:4px;
+    color:var(--brand);
+    font-size:.75rem;
+    font-weight:550;
+    overflow-wrap:anywhere;
+    text-align:left;
+}
+.route-project .icon { width:14px; height:14px }
+.route-project:hover,.route-project:focus-visible { background:var(--brand-soft) }
+.route-project-field small { white-space:pre-line; overflow-wrap:anywhere }
+.route-project-field select { max-width:100%; text-overflow:ellipsis }
+:is(#add-route,#route-project-dialog) .sheet-form { grid-template-columns:minmax(0,1fr) }
+@media (max-width:680px) {
+    .route-meta:has(.route-project) { gap:2px 8px }
+    .route-project { min-height:34px; padding-inline:0 }
+}

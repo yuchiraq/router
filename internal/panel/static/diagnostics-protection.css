@@ -9,7 +9,7 @@
     overflow-wrap:anywhere;
 }
 .protection[open] {padding-bottom:18px}
-.protection summary {
+.protection>summary {
     display:flex;
     align-items:center;
     gap:10px;
@@ -18,11 +18,11 @@
     cursor:pointer;
     list-style:none;
 }
-.protection summary::-webkit-details-marker {display:none}
-.protection summary strong {font:550 .9rem/1.5 var(--display)}
-.protection summary::after {content:'+';margin-left:auto;font-size:1.35rem}
-.protection[open] summary::after {content:'−'}
-.protection[open] summary {border-bottom:1px solid var(--line)}
+.protection>summary::-webkit-details-marker {display:none}
+.protection>summary strong {font:550 .9rem/1.5 var(--display)}
+.protection>summary::after {content:'+';margin-left:auto;font-size:1.35rem}
+.protection[open]>summary::after {content:'−'}
+.protection[open]>summary {border-bottom:1px solid var(--line)}
 #protection-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
 #protection-tools article {padding:15px;background:var(--bg);border:1px solid var(--line);border-radius:5px;font-size:.81rem;line-height:1.55}
 #protection-tools .audit-bar {gap:4px 8px}
@@ -44,16 +44,87 @@
 .protection-filters label {display:flex;align-items:center;gap:8px;cursor:pointer;min-height:36px}
 #protection-bans {margin-top:12px}
 .protection-row {display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px;border-top:1px solid var(--line);padding:14px 0;line-height:1.6}
-.protection-row strong {display:block;font:500 .9rem/1.6 var(--font-mono)}
+.protection-ip {display:inline-block;font:600 .94rem/1.6 var(--font-mono);color:var(--violet);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;max-width:100%;padding-block:3px}
+.protection-ip:hover {color:var(--ink)}
+.protection-row>div {min-width:0}
+.protection-listed {background:color-mix(in srgb,#ff9244 7%,transparent);padding-inline:12px;border-left:3px solid #e58333}
+.protection-row .geo-hit {display:table;margin-top:5px;font-size:.75rem}
+#protection-count {font-variant-numeric:tabular-nums}
 .protection-row .audit-link {min-height:0;padding:0}
 .protection-row div+div>div+div {margin-top:8px}
 .protection-row mark {font-weight:700;background:var(--accent);color:#17191a;border-radius:3px;padding:2px 6px}
 #protection-pager {justify-content:center}
 @media (max-width:760px) {
-    .protection summary {display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px}
-    .protection summary .audit-muted {grid-column:2}
-    .protection summary::after {grid-column:3;grid-row:1/3}
+    .protection>summary {display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px}
+    .protection>summary .audit-muted {grid-column:2}
+    .protection>summary::after {grid-column:3;grid-row:1/3}
     .protection-filters .form-control {flex:1 1 200px}
     #protection-ssh dl {grid-template-columns:1fr 1fr}
     .protection-row {grid-template-columns:1fr;gap:6px}
+}
+
+/* Nested summaries have independent disclosure state. */
+#protection .protection-section {
+    margin:10px 0 0;
+    padding:0 clamp(10px,1.3vw,18px);
+    background:var(--bg);
+    font-size:.83rem;
+    line-height:1.55;
+}
+#protection .protection-section[open] {padding-bottom:10px}
+#protection .protection-section>summary {
+    display:flex;
+    align-items:center;
+    gap:6px 16px;
+    min-height:52px;
+    list-style:none;
+    color:var(--ink);
+    padding:10px 0;
+    margin:0;
+}
+.protection-section>summary::-webkit-details-marker {display:none}
+.protection-section>summary strong {font:500 .84rem/1.5 var(--display)}
+.protection-section>summary .audit-muted {margin-left:auto;font-weight:500}
+.protection-section>summary::after {content:'+';color:var(--violet);font-size:1.2rem}
+.protection-section[open]>summary::after {content:'−'}
+.protection-section>summary:hover strong {color:var(--violet)}
+.protection-section :is(summary,button):focus-visible {outline:2px solid var(--violet);outline-offset:3px}
+.protection-section p {margin:0}
+.protection-section>.audit-muted:not(:empty) {padding:4px 0 10px}
+.protection-section .audit-muted,.protection-error {font-size:.77rem}
+.protection-error {color:var(--accent-red)}
+.protection-info {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-bottom:8px}
+.protection-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:7px}
+.protection-grid:empty {display:none}
+.protection-grid article {display:flex;flex-direction:column;gap:3px;background:var(--panel);padding:11px 13px;border-radius:4px}
+.protection-section .protection-filters {margin:12px 0 6px}
+.protection-section .protection-filters .form-control {flex:0 1 270px;background:var(--panel)}
+.protection-entry {
+    display:grid;
+    grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);
+    gap:7px 20px;
+    border-top:1px solid var(--line);
+    padding:12px 0;
+    align-items:start;
+}
+.protection-entry code {color:var(--ink);font:500 .8rem/1.45 var(--font-mono);white-space:normal;overflow-wrap:anywhere}
+.protection-entry code+p {margin-top:5px}
+.protection-kev {display:table;margin:4px 0;background:var(--accent);color:#17191a;border-radius:3px;padding:1px 5px;font-size:.73rem}
+.protection-ids {color:var(--muted);font-size:.77rem;margin-top:3px}
+#protection .protection-ids details {padding:0;margin:3px 0;border:none}
+#protection .protection-ids summary {margin:0}
+.protection-report {grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,.7fr)}
+.protection-change {grid-template-columns:minmax(0,.8fr) minmax(0,2fr) minmax(0,.55fr)}
+.protection-section .audit-pager {justify-content:center;gap:4px 16px;padding:0}
+@media (max-width:760px) {
+    #protection .protection-section>summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px}
+    .protection-section>summary .audit-muted {grid-column:1;margin:0}
+    .protection-section>summary::after {grid-column:2;grid-row:1/3}
+    .protection-section .protection-filters .form-control {flex:1 1 210px;width:100%}
+    .protection-section .protection-filters {gap:6px}
+    .protection-entry {grid-template-columns:minmax(0,1fr)}
+    .protection-entry:not(.protection-change,.protection-report)>div:nth-child(2) {
+        display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px;
+    }
+    .protection-entry code+p {grid-row:1;grid-column:2;margin:0}
 }

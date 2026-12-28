@@ -1,5 +1,17 @@
 {{define "title"}}Маршруты{{end}}
-{{define "head"}}<script src="/static/routes.js" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="/static/routes.css?v=1"><script src="/static/routes.js?v=2" defer></script>{{end}}
+{{define "go-project-select"}}
+    <label class="field route-project-field">Проект Go
+        <select class="form-control" name="goProject">
+            <option value="">Авто · по локальному порту</option>
+            <option value="-">Не связывать с проектом</option>
+            {{range .GoProjects}}
+            <option value="{{.ID}}" data-name="{{.Name}}" data-source="{{.Source}}" data-binary="{{.Binary}}">{{.Name}} · {{if .Source}}{{.Source}}{{else}}{{.Binary}}{{end}}</option>
+            {{end}}
+        </select>
+        <small data-project-note aria-live="polite">{{if .GoProjects}}Здесь доступны проекты, зарегистрированные на сервере.{{else}}Нет доступных проектов на сервере.{{end}}</small>
+    </label>
+{{end}}
 {{define "content"}}
 <header class="header"><div><p class="eyebrow">Панель управления</p><h1>Маршруты</h1></div><button type="button" class="btn" data-open-dialog="add-route"><span class="icon" style="--icon:url(/static/icons/plus.svg)" aria-hidden="true"></span>Добавить сервис</button></header>
 <section class="route-overview" aria-label="Сводка сервисов">
@@ -30,7 +42,17 @@
             {{range .Rules}}
             <li class="rule-item" data-panel="{{index $.PanelHosts .Host}}" data-host="{{.Host}}" data-down="{{.ServiceDown}}" data-checked="{{if not .HealthCheckedAt.IsZero}}{{.HealthCheckedAt.Format "2006-01-02T15:04:05Z07:00"}}{{end}}">
                 <span class="service-icon" aria-hidden="true"><span class="icon" style="--icon:url(/static/icons/server.svg)"></span></span>
-                <div class="rule-info"><span class="domain">{{.Host}}</span><span class="target">{{.Target}}</span><div class="route-meta"><span class="route-state">Проверка…</span><span class="health-time"></span></div></div>
+                <div class="rule-info">
+                    <span class="domain">{{.Host}}</span><span class="target">{{.Target}}</span>
+                    <div class="route-meta">
+                        <span class="route-state">Проверка…</span><span class="health-time"></span>
+                        <button class="route-project" type="button" aria-haspopup="dialog" aria-controls="route-project-dialog"
+                            data-project="{{.GoProject}}" data-auto="{{index $.AutoProjects .Host}}">
+                            <span class="icon" style="--icon:url(/static/icons/settings-2.svg)" aria-hidden="true"></span>
+                            <span>Проект Go</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="rule-actions">
                     <form action="/rule/maintenance" method="post" data-route-form>
                         <input type="hidden" name="host" value="{{.Host}}">
@@ -49,8 +71,19 @@
         <form action="/add" method="post" data-route-form class="sheet-form">
             <label class="field">Домен<input type="text" name="host" class="form-control" placeholder="example.com" autocomplete="off" required></label>
             <label class="field">Адрес сервиса<input type="text" name="target" class="form-control" placeholder="http://localhost:3000" autocomplete="off" required></label>
+            {{template "go-project-select" .}}
             <p data-form-error role="alert" class="form-error" hidden></p>
             <div class="sheet-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Отмена</button><button type="submit" class="btn">Добавить маршрут</button></div>
         </form>
+</dialog>
+<dialog id="route-project-dialog" class="sheet" aria-labelledby="project-title">
+    <div class="sheet-header"><h2 id="project-title">Привязка проекта</h2><button type="button" class="btn btn-icon" data-close-dialog aria-label="Закрыть"><span class="icon" style="--icon:url(/static/icons/x.svg)" aria-hidden="true"></span></button></div>
+    <p class="sheet-description" id="project-service"></p>
+    <form action="/rule/go-project" method="post" class="sheet-form">
+        <input type="hidden" name="host">
+        {{template "go-project-select" .}}
+        <p data-form-error role="alert" class="form-error" hidden></p>
+        <div class="sheet-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Отмена</button><button type="submit" class="btn">Сохранить</button></div>
+    </form>
 </dialog>
 {{end}}

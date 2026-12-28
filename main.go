@@ -21,6 +21,7 @@ import (
 	"router/internal/panel"
 	"router/internal/proxy"
 	"router/internal/reputation"
+	"router/internal/securitychanges"
 	"router/internal/stats"
 	"router/internal/storage"
 
@@ -77,11 +78,23 @@ func main() {
 		clog.Fatalf("IP reputation unavailable: %s. Restore the reputation file before starting Router.", err)
 	}
 	go ipReputation.StartMaintenance(context.Background())
+	var securityLog *securitychanges.Store
+	monitorCtx, stopMonitor := context.WithCancel(context.Background())
+	if journal != nil {
+		securityLog, err = securitychanges.Open("history")
+		if err != nil {
+			clog.Errorf("Security history unavailable: %v", err)
+		}
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-stop
 		signal.Stop(stop)
+		stopMonitor()
+		if securityLog != nil {
+			securityLog.Close()
+		}
 		ipReputation.Cleanup()
 		if journal != nil {
 			if err := journal.Close(); err != nil {
@@ -155,6 +168,7 @@ func main() {
 		panelHandler.SetDiskMonitor(diskMonitor)
 		panelHandler.SetIPDatabase(ipDB)
 		panelHandler.SetHistory(journal)
+		panelHandler.StartSecurityLog(monitorCtx, securityLog)
 		panelHandler.SetLists(lists)
 		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
 		panelHandler.SetPasskeys(passkeys)
@@ -209,6 +223,7 @@ func main() {
 		panelMux.HandleFunc("/ws/logs", panelHandler.Logs)
 		panelMux.HandleFunc("/add", panelHandler.AddRule)
 		panelMux.HandleFunc("/rule/maintenance", panelHandler.RuleMaintenance)
+		panelMux.HandleFunc("/rule/go-project", panelHandler.RuleGoProject)
 		panelMux.HandleFunc("/routes/status", panelHandler.RouteStatuses)
 		panelMux.HandleFunc("/maintenance-preview", panelHandler.MaintenancePreview)
 		panelMux.HandleFunc("/_router/maintenance/assets/", func(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"router/internal/clog"
@@ -18,6 +19,7 @@ type Rule struct {
 	ServiceHTML      []inventory.Check  `json:"-"`
 	Host             string             `json:"-"` // Host is the map key, not stored in the struct's JSON
 	Target           string             `json:"target"`
+	GoProject        string             `json:"goProject,omitempty"`
 	Maintenance      bool               `json:"maintenance"`
 	LastAccess       time.Time          `json:"-"`
 	ServiceDown      bool               `json:"-"`
@@ -67,20 +69,61 @@ func NewRuleStore(storage *Storage) *RuleStore {
 	return rs
 }
 
-// Add adds a new rule or updates an existing one
+var (
+	ErrRuleExists   = errors.New("route already exists")
+	ErrRuleNotFound = errors.New("route not found")
+)
+
+// Add adds a new rule or updates an existing one.
 func (s *RuleStore) Add(host, target string) error {
+	return s.saveRule(host, target, "", false)
+}
+
+// CreateWithGoProject persists a new route and the selected project together.
+// A concurrent create must not replace the first route or reset its state.
+func (s *RuleStore) CreateWithGoProject(host, target, id string) error {
+	return s.saveRule(host, target, id, true)
+}
+
+func (s *RuleStore) saveRule(host, target, id string, createOnly bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// The Host field is primarily for template display and is populated by the All() method.
 	previous, existed := s.rules[host]
+	if existed {
+		if createOnly {
+			return ErrRuleExists
+		}
+		id = previous.GoProject
+	}
 	s.healthGeneration++
-	s.rules[host] = &Rule{Target: target, Traffic: new(inventory.Traffic), healthGeneration: s.healthGeneration}
+	s.rules[host] = &Rule{Target: target, GoProject: id, Traffic: new(inventory.Traffic), healthGeneration: s.healthGeneration}
 	if err := s.storage.Save(s.rules, s.MaintenanceMode); err != nil {
 		if existed {
 			s.rules[host] = previous
 		} else {
 			delete(s.rules, host)
 		}
+		return err
+	}
+	return nil
+}
+
+// SetGoProject changes only the binding. An empty ID selects automatic matching,
+// "-" disables matching. The panel validates explicit IDs against its registry.
+func (s *RuleStore) SetGoProject(host, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rule, ok := s.rules[host]
+	if !ok {
+		return ErrRuleNotFound
+	}
+	if rule.GoProject == id {
+		return nil
+	}
+	previous := rule.GoProject
+	rule.GoProject = id
+	if err := s.storage.Save(s.rules, s.MaintenanceMode); err != nil {
+		rule.GoProject = previous
 		return err
 	}
 	return nil

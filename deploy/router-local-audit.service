@@ -1,0 +1,26 @@
+[Unit]
+Description=Read local control state and defensive audit reports
+
+[Service]
+Type=oneshot
+User=root
+Group=yc_162
+RuntimeDirectory=router-local-audit
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -I /usr/local/lib/router-protection/local-audit.py
+TimeoutStartSec=25
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+UMask=0027

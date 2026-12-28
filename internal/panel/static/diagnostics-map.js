@@ -713,7 +713,7 @@
             if (recheck) await read('recheck','POST');
             const [topology, audit] = await Promise.all([read('map'),read('local')]);
             assets.setHost(topology.host,topology.addressBook || {});
-            rebuild({live:{routes:topology.routes, local:audit.checks, review:audit.review, jobs:topology.jobs, at:topology.checkedAt,
+            rebuild({live:{routes:topology.routes, local:audit.checks, audits:audit.audits, review:audit.review, jobs:topology.jobs, at:topology.checkedAt,
                 domainRoots:topology.domainRoots, certificateNames:topology.certificateNames,
                 activity:topology.activity, activityAt:topology.activityAt}});
             if (recheck) RouterUI.announce('Самопроверка завершена. Замечаний — ' + audit.review.history[0].issues);

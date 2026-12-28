@@ -51,6 +51,17 @@ func TestNotificationDiskSettings(t *testing.T) {
 		}
 		values.Set(pair[0], previous)
 	}
+	if s.Get().Events["security_changes"] {
+		t.Fatal("security changes must be opt-in")
+	}
+	values.Set("event_security_changes", "on")
+	if w := post(values, true); w.Code != 200 || !storage.NewNotificationStore(filepath.Join(dir, "notifications.json")).Get().Events["security_changes"] {
+		t.Fatal("cannot enable security change notifications")
+	}
+	values.Set("event_security_changes", "")
+	if w := post(values, true); w.Code != 200 || s.Get().Events["security_changes"] {
+		t.Fatal("cannot disable security change notifications")
+	}
 	values.Set("diskPaths", "")
 	if w := post(values, true); w.Code != 200 || len(s.Get().DiskPaths) != 0 {
 		t.Fatal("cannot clear paths")

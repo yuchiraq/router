@@ -15,7 +15,7 @@
     <script src="/static/diagnostics-wp.js?v=1" defer></script>
     <script src="/static/diagnostics-wapiti.js?v=1" defer></script>
     <script src="/static/diagnostics-import.js?v=2" defer></script>
-    <script src="/static/diagnostics-model.js?v=6" defer></script>
+    <script src="/static/diagnostics-model.js?v=7" defer></script>
     <script src="/static/diagnostics-assets.js?v=4" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-domains.css?v=1">
     <script src="/static/diagnostics-domains.js?v=2" defer></script>
@@ -26,12 +26,12 @@
     <script src="/static/diagnostics-graph.js?v=1" defer></script>
     <link rel="stylesheet" href="/static/diagnostics-site-audit.css?v=3">
     <script src="/static/diagnostics-site-audit.js?v=3" defer></script>
-    <script src="/static/diagnostics-map.js?v=10" defer></script>
+    <script src="/static/diagnostics-map.js?v=11" defer></script>
     <script src="/static/diagnostics-world.js?v=1" defer></script>
     <script src="/static/diagnostics-visits.js?v=5" defer></script>
-    <script src="/static/diagnostics-history.js?v=4" defer></script>
-    <link rel="stylesheet" href="/static/diagnostics-protection.css?v=1">
-    <script src="/static/diagnostics-protection.js?v=1" defer></script>
+    <script src="/static/diagnostics-history.js?v=5" defer></script>
+    <link rel="stylesheet" href="/static/diagnostics-protection.css?v=2">
+    <script src="/static/diagnostics-protection.js?v=2" defer></script>
     <script src="/static/diagnostics.js?v=7" defer></script>
 </head>
 <body>
@@ -217,7 +217,7 @@
                 <option value="info">Сведения</option><option value="ok">В порядке</option><option value="all">Все результаты</option>
             </select>
             <select class="form-control" id="fix-source" aria-label="Источник результатов">
-                <option value="">Все источники</option><option value="review">Самопроверка</option><option>Router</option><option>Сервис</option><option>HTML</option><option>DNS</option><option>TLS</option><option>Trivy</option><option>npm audit</option><option>WPProbe</option><option>WP-CLI</option><option>Wapiti</option>
+                <option value="">Все источники</option><option value="review">Самопроверка</option><option>Router</option><option>Сервис</option><option>govulncheck</option><option>Ubuntu USN</option><option value="lynis">Lynis</option><option value="ssh-audit">SSH Audit</option><option value="testssl">testssl.sh</option><option>HTML</option><option>DNS</option><option>TLS</option><option>Trivy</option><option>npm audit</option><option>WPProbe</option><option>WP-CLI</option><option>Wapiti</option>
             </select>
         </div>
         <p id="fix-totals" class="audit-muted" role="status"></p>
@@ -286,13 +286,15 @@
                     <p class="audit-muted" id="protection-count" role="status"></p>
                 </div>
                 <div class="protection-filters">
-                    <input type="search" class="form-control" id="protection-search" placeholder="Поиск по IP" aria-label="Поиск по заблокированным IP" spellcheck="false" maxlength="45" autocomplete="off">
+                    <input type="search" class="form-control" id="protection-search" placeholder="IP, страна, сеть, список" aria-label="Поиск по IP, стране, сети или списку" spellcheck="false" maxlength="128" autocomplete="off">
                     <select class="form-control" id="protection-scope" aria-label="Где действует блокировка">
                         <option value="all">Все блокировки</option><option value="ssh">SSH · Fail2ban</option><option value="web">Веб · Router</option><option value="both">SSH и Router</option>
                     </select>
+                    <label><input id="protection-listed" type="checkbox"> В списках угроз</label>
                     <label><input id="protection-ports" type="checkbox"> Открыт 80 или 443</label>
                 </div>
-                <p class="audit-muted">Порты по последним 10 проверкам Router с момента запуска. Бан не запускает проверку. Открытый TCP-порт не подтверждает протокол.</p>
+                <p class="audit-muted" id="protection-sources"></p>
+                <p class="audit-muted">Для 80 и 443 показаны последние результаты по этому IP среди 10 проверок Router с момента запуска. Порт не подтверждает протокол.</p>
                 <div id="protection-bans"></div>
                 <div class="audit-pager" id="protection-pager">
                     <button class="audit-link" type="button" id="protection-prev">← Назад</button>
@@ -310,7 +312,7 @@
                 <option value="90">За 90 дней</option><option value="30">За 30 дней</option><option value="7">За неделю</option><option value="1">За сутки</option>
             </select>
             <select id="geo-filter" class="form-control" aria-label="Статус адреса">
-                <option value="all">Все адреса</option><option value="traffic">Входящие запросы</option><option value="listed">В списках угроз</option><option value="trigger">Вызвали автобан</option><option value="banned">Заблокированы в Router</option><option value="past">Были блокировки</option><option value="flagged">Подозрительные запросы</option><option value="check">Проверки и DNS</option>
+                <option value="all">Все адреса</option><option value="traffic">Входящие запросы</option><option value="listed">В списках угроз</option><option value="trigger">Вызвали автобан</option><option value="banned">Заблокированы в Router</option><option value="ssh">Бан SSH</option><option value="past">Были блокировки</option><option value="flagged">Подозрительные запросы</option><option value="check">Проверки и DNS</option>
             </select>
             <button type="button" class="audit-link" id="geo-reset">Сбросить</button>
         </div>
@@ -369,7 +371,7 @@
             <button type="button" class="btn btn-secondary" id="geo-import">Выбрать JSON</button>
             <span class="audit-muted" id="geo-import-result" role="status"></span>
         </details>
-        <p class="audit-muted">В истории за 90 дней доступно до 50 000 событий и 300 000 запросов. До 50 000 запросов, вызвавших бан, хранятся отдельно. Знак ~ скрывает переменную часть пути. Для старых записей HTTP-код неизвестен, а домены уже заблокированных IP сверены с маршрутами при переносе. На карте показаны текущие блокировки Router. Баны SSH доступны в разделе «Защита сервера». Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
+        <p class="audit-muted">В истории за 90 дней доступно до 50 000 событий и 300 000 запросов. До 50 000 запросов, вызвавших бан, хранятся отдельно. Знак ~ скрывает переменную часть пути. Для старых записей HTTP-код неизвестен, а домены уже заблокированных IP сверены с маршрутами при переносе. Счётчик «Бан Router» включает только веб-блокировки. Для блокировок Fail2ban выберите фильтр «Бан SSH». Совпадение IP не доказывает связь сайта с подозрительными запросами. Карта по данным <a href="https://www.naturalearthdata.com/" rel="noreferrer" target="_blank">Natural Earth</a>.</p>
     </section>
     <div id="ip-compare" class="audit-bar" hidden>
         <p class="audit-muted" id="ip-compare-text">Для сверки адресов из файлов на ваш Router будут переданы только IP. Внешних запросов нет.</p>

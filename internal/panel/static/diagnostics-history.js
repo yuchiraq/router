@@ -18,9 +18,9 @@
             const state = data.current[ip] || {};
             const traffic=data.traffic?.[ip] || {};
             const hits=data.listings?.[ip] || [];
-            const last = Math.max(recent(state.last), recent(state.since),recent(traffic.last));
+            const last = Math.max(recent(state.last), recent(state.since),recent(state.ssh?.since),recent(traffic.last));
             rows.set(ip,{ip, g, code:category(g), state, traffic, hits, events:[], names:new Set(), last,
-                visible:!!traffic.count || !!state.banned || (state.hits>0 && (all || last>=cutoff))});
+                visible:!!traffic.count || !!state.ssh || !!state.banned || (state.hits>0 && (all || last>=cutoff))});
         }
         for (const e of data.events) {
             if (!all && recent(e.at)<cutoff) continue;
@@ -44,6 +44,7 @@
         if (!row.match.includes(search)) return false;
         switch(filter){
             case 'banned': return !!row.state.banned;
+            case 'ssh': return !!row.state.ssh;
             case 'traffic': return row.traffic.count>0;
             case 'listed': return row.hits.length>0;
             case 'trigger': return row.traffic.triggers>0;
@@ -244,6 +245,10 @@
         }
         const s=row.state;
         box.append(node('h3',row.ip),node('p',RouterAssets.describe(row.g),'audit-muted'));
+        if (s.ssh) {
+            const range=[s.ssh.since && 'с '+date(s.ssh.since),s.ssh.until && 'до '+date(s.ssh.until)].filter(Boolean);
+            box.append(node('p','Автобан SSH · Fail2ban '+range.join(' '),'geo-blocked'));
+        }
         const badge=s.banned ? (s.auto ? 'Автоблокировка' : 'Заблокирован вручную') : 'В Router не заблокирован';
         box.append(node('strong',badge+(s.until?' до '+date(s.until):''),s.banned?'geo-blocked':'geo-open'));
         if (s.banned && s.since) box.append(node('div','Начало блокировки · '+date(s.since),'audit-muted'));
@@ -331,8 +336,8 @@
             else if(row.traffic.targets?.length) left.append(node('small','→ '+row.traffic.targets.slice(0,2).join(' · ')+(row.traffic.targets.length>2?' +'+(row.traffic.targets.length-2):''),'geo-domain'));
             if(row.names.size) left.append(node('small','DNS · '+[...row.names].slice(0,2).join(' · ')+(row.names.size>2?' +'+(row.names.size-2):''),'geo-domain'));
             const right=node('span');
-            const status=row.state.banned?'В бане':row.events.some(ban)?'Был бан':site?'Активность IP':row.traffic.count?'Запросов · '+row.traffic.count:row.state.hits?'Отмечено · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
-            right.append(node('b',status,row.state.banned?'geo-blocked':''),node('small',date(row.last)));
+            const status=row.state.ssh?(row.state.banned?'SSH + Router':'Бан SSH'):row.state.banned?'Бан Router':row.events.some(ban)?'Был бан':site?'Активность IP':row.traffic.count?'Запросов · '+row.traffic.count:row.state.hits?'Отмечено · '+row.state.hits:row.events.some(report)?'Проверка / DNS':'События';
+            right.append(node('b',status,row.state.banned||row.state.ssh?'geo-blocked':''),node('small',date(row.last)));
             button.append(left,right);
             button.setAttribute('aria-pressed',String(selected===row.ip));
             list.append(button);

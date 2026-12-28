@@ -92,13 +92,14 @@ func (h *Handler) SetHistory(s *history.Store) {
 }
 
 type currentIP struct {
-	Hits   int       `json:"hits"`
-	First  time.Time `json:"first,omitzero"`
-	Last   time.Time `json:"last,omitzero"`
-	Banned bool      `json:"banned"`
-	Auto   bool      `json:"auto,omitempty"`
-	Since  time.Time `json:"since,omitzero"`
-	Until  time.Time `json:"until,omitzero"`
+	SSH    *banWindow `json:"ssh,omitempty"`
+	Hits   int        `json:"hits"`
+	First  time.Time  `json:"first,omitzero"`
+	Last   time.Time  `json:"last,omitzero"`
+	Banned bool       `json:"banned"`
+	Auto   bool       `json:"auto,omitempty"`
+	Since  time.Time  `json:"since,omitzero"`
+	Until  time.Time  `json:"until,omitzero"`
 }
 
 func (h *Handler) DiagnosticsHistory(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +134,14 @@ func (h *Handler) DiagnosticsHistory(w http.ResponseWriter, r *http.Request) {
 				if row.Hits > 0 || row.Banned {
 					current[ip.IP] = row
 				}
+			}
+		}
+		if h.hostMonitoring {
+			status, _ := readProtection(protectionPath, now)
+			for ip, window := range status.activeSSH(now) {
+				row := current[ip]
+				row.SSH = window
+				current[ip] = row
 			}
 		}
 		var snapshot history.Snapshot

@@ -91,3 +91,11 @@ test('new and missing names, address changes, route changes and regressions are 
     assert.deepEqual(new Set(changes(next,previous).map(n=>n.label)),
         new Set(['Сервис','Ухудшение','DNS-зона','Новое имя','Нет в текущих данных']));
 });
+test('local reports follow the assigned route and survive snapshot round-trip',()=>{
+    const audits=['govulncheck','lynis','ssh-audit','testssl','Ubuntu USN'].map(source=>({source,domain:source==='govulncheck'?'example.test':'',checks:[check('high')]}));
+    const model=build({routes:[route('ok')],audits});
+    const result=RouterInventory.openSnapshot(snapshot(model,at));
+    assert.equal(result.checks.filter(row=>audits.some(a=>a.source===row.source)).length,5);
+    assert.ok(result.sites[0].checks.some(c=>c.source==='govulncheck'));
+    assert.ok(!result.sites[0].checks.some(c=>c.source==='lynis'));
+});

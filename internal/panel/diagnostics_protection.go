@@ -8,6 +8,8 @@ import (
 	"os"
 	"sort"
 	"time"
+
+	"router/internal/reputation"
 )
 
 // Router only reads this root-owned, fixed-size-bounded local snapshot.
@@ -61,13 +63,16 @@ type portObservation struct {
 }
 
 type protectionBan struct {
-	IP    string                  `json:"ip"`
-	SSH   *banWindow              `json:"ssh,omitempty"`
-	Web   *banWindow              `json:"web,omitempty"`
-	Ports map[int]portObservation `json:"ports,omitempty"`
+	Network addressDetails          `json:"network"`
+	IP      string                  `json:"ip"`
+	SSH     *banWindow              `json:"ssh,omitempty"`
+	Web     *banWindow              `json:"web,omitempty"`
+	Ports   map[int]portObservation `json:"ports,omitempty"`
 }
 
 type protectionView struct {
+	Sources []reputation.Source `json:"sources"`
+	hostHealth
 	protectionSnapshot
 	Source string           `json:"source"`
 	Bans   []*protectionBan `json:"bans"`
@@ -100,6 +105,25 @@ func protectionIP(raw string) string {
 	return ip.Unmap().String()
 }
 
+func (status protectionSnapshot) activeSSH(now time.Time) map[string]*banWindow {
+	active := make(map[string]*banWindow)
+	if jail := status.SSH; jail != nil {
+		if jail.Active != len(jail.Bans) {
+			jail.Complete = false
+		}
+		for _, b := range jail.Bans {
+			ip := protectionIP(b.IP)
+			if ip == "" || b.Since.After(now) || (!b.Until.IsZero() && !b.Until.After(now)) || active[ip] != nil {
+				jail.Complete = false
+				continue
+			}
+			active[ip] = &banWindow{Since: b.Since, Until: b.Until, Auto: true}
+		}
+	}
+
+	return active
+}
+
 func (h *Handler) protectionView(path string, now time.Time) protectionView {
 	status, source := readProtection(path, now)
 	result := protectionView{protectionSnapshot: status, Source: source, Bans: []*protectionBan{}}
@@ -111,19 +135,11 @@ func (h *Handler) protectionView(path string, now time.Time) protectionView {
 		}
 		return byIP[ip]
 	}
-	if jail := status.SSH; jail != nil {
-		if jail.Active != len(jail.Bans) {
-			jail.Complete = false
-		}
-		for _, b := range jail.Bans {
-			ip := protectionIP(b.IP)
-			if ip == "" || b.Since.After(now) || (!b.Until.IsZero() && !b.Until.After(now)) || (byIP[ip] != nil && byIP[ip].SSH != nil) {
-				jail.Complete = false
-				continue
-			}
-			row(ip).SSH = &banWindow{Since: b.Since, Until: b.Until, Auto: true}
-		}
-		jail.Bans = nil
+	for ip, window := range status.activeSSH(now) {
+		row(ip).SSH = window
+	}
+	if status.SSH != nil {
+		status.SSH.Bans = nil
 	}
 	if h.ipStore != nil {
 		for _, b := range h.ipStore.List() {
@@ -133,6 +149,15 @@ func (h *Handler) protectionView(path string, now time.Time) protectionView {
 			if ip := protectionIP(b.IP); ip != "" {
 				row(ip).Web = &banWindow{Since: b.BannedAt, Until: b.BanUntil, Auto: b.AutoBanned}
 			}
+		}
+	}
+	// GeoIP and reputation are in-process databases. The ban list never
+	// schedules remote checks, DNS queries or a per-address HTTP request.
+	result.Sources = h.lists.Status()
+	for _, b := range result.Bans {
+		b.Network.IPInfo = h.ipDB.Lookup(b.IP)
+		if b.Network.Kind == "public" {
+			b.Network.Lists = h.lists.Lookup(b.IP)
 		}
 	}
 	// A DNS match, a request to our own server or a previous ban says nothing
@@ -186,6 +211,9 @@ func (h *Handler) DiagnosticsProtection(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(h.protectionView(protectionPath, time.Now().UTC()))
+		now := time.Now().UTC()
+		v := h.protectionView(protectionPath, now)
+		h.fillHostHealth(r.Context(), &v, now)
+		json.NewEncoder(w).Encode(v)
 	})(w, r)
 }

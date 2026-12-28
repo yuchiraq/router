@@ -125,6 +125,9 @@ func normalizeNotificationConfig(cfg *NotificationConfig) {
 	if _, exists := cfg.Events["service_unavailable"]; !exists {
 		cfg.Events["service_unavailable"] = true
 	}
+	if _, exists := cfg.Events["security_changes"]; !exists {
+		cfg.Events["security_changes"] = false
+	}
 	if cfg.QuietHoursStart < 0 || cfg.QuietHoursStart > 23 {
 		cfg.QuietHoursStart = 20
 	}

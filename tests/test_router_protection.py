@@ -1,6 +1,7 @@
 """Fixture-only tests for the local status writer. No root privileges required."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -50,6 +51,7 @@ class ProtectionTest(unittest.TestCase):
         self.assertEqual(len(tools), 1)
         self.assertEqual(tools[0]["state"], "inactive")
 
+    @unittest.skipUnless(hasattr(os, "fchmod"), "requires Unix file permissions")
     def test_snapshot_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
