@@ -40,7 +40,8 @@
         }
     </style>
     <link rel="stylesheet" href="/static/dashboard.css?v=2">
-    <script src="/static/speedtest.js" defer></script>
+    <link rel="stylesheet" href="/static/speedtest.css?v=1">
+    <script src="/static/speedtest.js?v=2" defer></script>
 </head>
 <body>
     <nav class="nav">
@@ -60,17 +61,56 @@
             <h1>Обзор сервера</h1>
         </div>
 
-        <section class="speed-test" aria-labelledby="speed-title">
+        <section class="speed-test" id="speed-monitor" aria-labelledby="speed-title">
             <div class="speed-heading">
                 <div class="speed-title">
                     <span class="speed-symbol"><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span></span>
-                    <div><h2 id="speed-title">Скорость интернета</h2><p>Канал сервера · LibreSpeed</p></div>
+                    <div><h2 id="speed-title">Скорость интернета</h2><p id="speed-plan">Канал сервера · время Минска</p></div>
                 </div>
+                <div class="speed-actions">
+                    <button class="btn btn-secondary" type="button" id="speed-config" aria-expanded="false" aria-controls="speed-options" disabled><span class="icon" style="--icon:url(/static/icons/settings-2.svg)" aria-hidden="true"></span>Расписание и тариф</button>
+                    <button class="btn btn-secondary" type="button" id="speed-details" aria-expanded="false" aria-controls="speed-history"><span class="icon" style="--icon:url(/static/icons/activity.svg)" aria-hidden="true"></span>Статистика и отчёт</button>
+                </div>
+            </div>
+            <form id="speed-options" class="speed-options" hidden>
+                <div class="speed-switch">
+                    <label class="switch"><input type="checkbox" role="switch" id="speed-automatic" aria-labelledby="speed-auto-label"><span class="slider"></span></label>
+                    <div><label id="speed-auto-label" for="speed-automatic">Автозамер каждые 4 часа</label>
+                    <p class="speed-note" id="speed-hours">По Минску в 01:00, 05:00, 09:00, 13:00, 17:00 и 21:00. Тест временно нагружает канал. Шесть замеров за сутки могут израсходовать несколько ГБ трафика.</p>
+                    <p class="speed-note" id="speed-no-auto" hidden>Доступны только ручные замеры. Для расписания нужен узел в Беларуси.</p></div>
+                </div>
+                <div class="speed-plan-grid">
+                    <label class="field">Сервис по расписанию
+                        <select class="form-control" id="speed-auto-provider" disabled></select>
+                    </label>
+                    <label class="field">Узел по расписанию
+                        <select class="form-control" id="speed-auto-server" disabled></select>
+                    </label>
+                    <label class="field">Интернет-провайдер
+                        <input type="text" class="form-control" placeholder="По договору" maxlength="100" id="speed-isp">
+                    </label>
+                    <label class="field">Тариф ↓, Мбит/с<input type="number" step="any" min="0" max="100000" inputmode="decimal" class="form-control" placeholder="Не указан" id="speed-tariff-down"></label>
+                    <label class="field">Тариф ↑, Мбит/с<input type="number" step="any" min="0" max="100000" inputmode="decimal" class="form-control" placeholder="Не указан" id="speed-tariff-up"></label>
+                </div>
+                <div class="speed-save-actions">
+                    <p class="speed-note">Провайдер и скорости по договору попадут в отчёт для новых замеров. Эти поля можно оставить пустыми.</p>
+                    <button class="btn" id="speed-save" type="submit">Сохранить</button>
+                </div>
+                <p id="speed-form-error" class="form-error" role="alert" hidden></p>
+            </form>
+            <div class="speed-manual">
+                <label class="field">Сервис проверки
+                    <select class="form-control" id="speed-provider" disabled></select>
+                </label>
+                <label class="field">Узел для ручного замера
+                    <select class="form-control" id="speed-server" aria-describedby="speed-international" disabled></select>
+                </label>
                 <div class="speed-actions">
                     <button class="btn" type="button" id="speed-start" disabled><span class="icon" style="--icon:url(/static/icons/play.svg)" aria-hidden="true"></span>Запустить тест</button>
                     <button class="btn btn-secondary" type="button" id="speed-stop" hidden><span class="icon" style="--icon:url(/static/icons/x.svg)" aria-hidden="true"></span>Отменить</button>
                 </div>
             </div>
+            <p class="speed-note" id="speed-international" hidden>Международный трафик. Результат зависит от маршрута за пределами Беларуси. Доступно только вручную.</p>
             <div class="speed-stage" id="speed-stage">
                 <dl class="speed-metrics" aria-label="Последний успешный замер">
                     <div><dt><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>Скачивание</dt><dd><span id="speed-download">—</span> <small>Мбит/с</small></dd></div>
@@ -88,6 +128,57 @@
                 <div><p id="speed-status" role="status" tabindex="-1">Проверка доступности…</p><p id="speed-result" hidden></p></div>
                 <span id="speed-cooldown" hidden></span>
             </div>
+            <div id="speed-usage" class="speed-usage" hidden>
+                <div><strong>Фон сервера</strong><span id="speed-host-rate"></span><small id="speed-host-info"></small></div>
+                <div><strong>Вся сеть · WAN</strong><span id="speed-wan-rate"></span><small id="speed-wan-info"></small></div>
+            </div>
+
+            <section id="speed-history" aria-labelledby="speed-history-title" hidden>
+                <div class="speed-heading">
+                    <h2 id="speed-history-title" tabindex="-1">Качество интернет-соединения</h2>
+                    <button type="button" class="speed-link" id="speed-hide">Свернуть отчёт ↑</button>
+                </div>
+                <div class="speed-filters">
+                    <label class="field">Период
+                        <select class="form-control" id="speed-period">
+                            <option value="1">Сегодня</option><option value="7" selected>7 дней</option><option value="14">14 дней</option>
+                            <option value="30">30 дней</option><option value="90">90 дней</option><option value="180">180 дней</option><option value="365">365 дней</option>
+                        </select>
+                    </label>
+                    <label class="field">Узел измерения
+                        <select class="form-control" id="speed-filter"><option value="">Все узлы</option></select>
+                    </label>
+                    <label class="speed-auto-filter"><input type="checkbox" id="speed-only-auto">Только по расписанию</label>
+                    <div class="speed-actions">
+                        <button class="btn btn-icon btn-secondary" type="button" id="speed-refresh" aria-label="Обновить отчёт" title="Обновить отчёт"><span class="icon" style="--icon:url(/static/icons/rotate-ccw.svg)" aria-hidden="true"></span></button>
+                        <a class="btn btn-secondary" id="speed-csv" hidden download><span class="icon" style="--icon:url(/static/icons/arrow-down.svg)" aria-hidden="true"></span>CSV</a>
+                        <button type="button" class="btn" id="speed-print" disabled>Печать / PDF</button>
+                    </div>
+                </div>
+                <p class="speed-note" role="status" id="speed-history-status"></p>
+                <div id="speed-report" hidden>
+                    <p class="speed-period-label" id="speed-report-period"></p>
+                    <div class="speed-summary" id="speed-summary"></div>
+                    <p class="speed-note" id="speed-sample"></p>
+                    <p class="speed-note" id="speed-quiet" hidden></p>
+                    <figure id="speed-chart">
+                        <figcaption>
+                            <strong>Скачивание по дням, Мбит/с</strong>
+                            <span class="speed-series">День · 06–18</span>
+                            <span class="speed-series speed-evening">Вечер · 18–23</span>
+                        </figcaption>
+                        <div id="speed-plot" aria-hidden="true"></div>
+                    </figure>
+                    <h3 id="speed-days-title">Средние значения по дням</h3>
+                    <p class="speed-note">Скачивание ↓ и отдача ↑ в Мбит/с. Задержка и джиттер в мс. Средние рассчитаны по успешным замерам.</p>
+                    <div id="speed-days"></div>
+                    <h3 id="speed-records-title">Журнал замеров</h3>
+                    <div id="speed-records"></div>
+                    <p class="speed-note speed-legend">Фон — приём и отправка на сервере и на внешнем интерфейсе роутера перед замером. Время наблюдения указано в секундах. Когда доступны только счётчики пакетов, активность показана в пак./с.</p>
+                    <p class="speed-note speed-legend">Низкая нагрузка WAN означает, что за 30 секунд или больше перед тестом средняя скорость в каждом направлении была ниже 5% от тарифа. Для этой отметки нужны данные WAN и обе скорости по договору.</p>
+                    <p class="speed-note speed-legend">Прочерк означает отсутствие данных. Трафик сервера может включать обмен внутри сети. WAN включает все устройства, в том числе сервер. Замер зависит от маршрута, нагрузки и выбранного узла.</p>
+                </div>
+            </section>
         </section>
 
         <div class="stats-toolbar">

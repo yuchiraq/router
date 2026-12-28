@@ -1,0 +1,180 @@
+/* Server-side bandwidth tests. Keep the report independent of dashboard layout. */
+.speed-test {
+    --speed-day:#177768;
+    --speed-eve:var(--brand);
+    font-variant-numeric:tabular-nums;
+    container-type:inline-size;
+    overflow-wrap:anywhere;
+}
+:root[data-theme=dark] .speed-test {--speed-day:#63caba}
+@media (prefers-color-scheme:dark) {
+    :root:not([data-theme=light]) .speed-test {--speed-day:#63caba}
+}
+.speed-test .speed-title {flex:1 1 270px;align-items:flex-start}
+.speed-test .speed-title h2 {margin-bottom:3px}
+.speed-manual,.speed-plan-grid,.speed-filters {
+    display:grid;
+    gap:12px;
+    align-items:end;
+    margin-top:16px;
+    grid-template-columns:minmax(155px,1fr) minmax(200px,2fr) auto;
+}
+.speed-test .speed-actions {gap:8px;min-width:0}
+.speed-manual .speed-actions .btn {width:100%}
+.speed-test .form-control {font-size:.875rem;width:100%;text-overflow:ellipsis}
+.speed-test .field {gap:5px;font-size:.81rem}
+.speed-test .speed-actions [aria-expanded=true] {border-color:var(--brand);color:var(--brand)}
+.speed-test .speed-stage {margin:14px 0 8px}
+.speed-metrics small {white-space:nowrap}
+.speed-usage,.speed-save-actions,.speed-switch,.speed-pager {display:flex;align-items:center;gap:12px}
+.speed-usage,.speed-options {
+    background:var(--nav-bg);
+    padding:13px 16px;
+    margin-top:14px;
+    border-radius:6px;
+    font-size:.8125rem;
+}
+.speed-usage {align-items:stretch;gap:16px}
+.speed-usage>div {flex:1 1 0;min-width:0;display:flex;align-content:start;flex-wrap:wrap;gap:3px 12px}
+.speed-usage>div+div {border-left:1px solid var(--border-color);padding-left:16px}
+.speed-usage small,.speed-summary small,.speed-note,.speed-period-label,.speed-test td small {
+    color:var(--text-secondary);
+    font-size:.78rem;
+    line-height:1.55;
+}
+.speed-usage small {display:block;width:100%}
+.speed-plan-grid {grid-template-columns:1.1fr 1.5fr 1.25fr repeat(2,minmax(115px,.8fr))}
+.speed-save-actions {margin-top:14px;justify-content:space-between}
+.speed-save-actions .btn {flex:none}
+.speed-note {margin:0}
+#speed-international {margin-top:8px;color:var(--brand)}
+.speed-test .speed-source {color:var(--brand);text-decoration:underline;text-underline-offset:2px}
+#speed-result .speed-source {margin-left:8px}
+.speed-test td .speed-source {display:block;font-size:.74rem;margin-top:3px}
+.speed-test td .speed-quiet,#speed-quiet {color:var(--speed-day);font-weight:600}
+#speed-quiet {margin-top:6px}
+.speed-switch label {font-size:.88rem;font-weight:600;cursor:pointer}
+#speed-history {margin-top:20px;padding-top:20px;border-top:1px solid var(--border-color)}
+#speed-history h2 {font-size:1.05rem;margin:0}
+#speed-history h3 {font-size:.95rem;margin:22px 0 10px}
+#speed-history .speed-heading {gap:0 12px}
+.speed-link {
+    color:var(--brand);
+    background:none;
+    border:0;
+    padding:4px 0;
+    min-height:40px;
+    font-weight:600;
+    font-size:.82rem;
+}
+.speed-link:hover:not(:disabled) {text-decoration:underline;text-underline-offset:3px}
+.speed-filters {margin:12px 0;grid-template-columns:minmax(130px,1fr) minmax(180px,2fr) auto auto}
+.speed-auto-filter {display:flex;align-items:center;gap:8px;min-height:44px;font-size:.81rem;cursor:pointer}
+.speed-auto-filter input {margin:0;width:18px;height:18px;accent-color:var(--brand)}
+.speed-filters .btn-icon {color:var(--text-primary);border-color:var(--border-color);background:var(--surface-color);height:44px;flex:0 0 44px}
+.speed-period-label {margin:14px 0}
+.speed-summary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--border-color);padding:16px 0;margin-bottom:12px}
+.speed-summary>div {padding:0 16px;border-left:1px solid var(--border-color)}
+.speed-summary>div:first-child {padding-left:0;border-left:none}
+.speed-summary span {font-size:.8rem;color:var(--text-secondary)}
+.speed-summary strong {display:block;font-size:1.42rem;line-height:1.3;margin:4px 0 0}
+.speed-summary>div:nth-child(3) strong {color:var(--speed-day)}
+.speed-summary>div:nth-child(4) strong {color:var(--speed-eve)}
+#speed-chart {margin:16px 0 0;padding:16px;border:1px solid var(--border-color);border-radius:8px;background:var(--surface-color)}
+#speed-chart figcaption {display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;font-size:.81rem;margin-bottom:12px}
+#speed-chart figcaption strong {margin-right:auto}
+.speed-series {display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary)}
+.speed-series::before {content:'';width:14px;border-top:3px solid var(--speed-day)}
+.speed-series.speed-evening::before {border-color:var(--speed-eve);border-top-style:dashed}
+#speed-plot svg {display:block;width:100%;max-height:230px}
+#speed-plot .speed-gridline {stroke:var(--border-color)}
+#speed-plot text {fill:var(--text-secondary);font:11px var(--font-sans)}
+#speed-plot .speed-day {stroke:var(--speed-day);fill:var(--speed-day)}
+#speed-plot .speed-evening {stroke:var(--speed-eve);fill:var(--speed-eve)}
+#speed-plot line:not(.speed-gridline) {stroke-width:2}
+#speed-plot line.speed-evening {stroke-dasharray:6 3}
+.speed-test table {border-collapse:collapse;table-layout:fixed;width:100%;font-size:.8rem}
+.speed-test th,.speed-test td {text-align:left;vertical-align:top;padding:10px 6px;border-bottom:1px solid var(--border-color)}
+.speed-test th {font-size:.765rem;vertical-align:bottom;color:var(--text-secondary);font-weight:550}
+.speed-test th:first-child,.speed-test td:first-child {padding-left:0}
+.speed-test td small {display:block;font-size:.735rem}
+.speed-test td .speed-error small {color:var(--brand)}
+#speed-records th:nth-child(2) {width:19%}
+#speed-records th:nth-child(6) {width:18%}
+#speed-days td:nth-child(5) {color:var(--speed-day)}
+#speed-days td:nth-child(6) {color:var(--speed-eve)}
+.speed-pager {justify-content:flex-end;gap:18px;font-size:.81rem;color:var(--text-secondary);padding-top:6px}
+.speed-legend {margin:10px 0 0}
+@media screen {
+    @container (max-width:950px) {
+        .speed-plan-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+        .speed-plan-grid label:nth-child(-n+3) {grid-column:span 2}
+        .speed-filters {grid-template-columns:minmax(0,1fr) minmax(0,1.8fr)}
+        .speed-filters .speed-actions {justify-content:flex-end}
+    }
+    @container (max-width:780px) {
+        .speed-test table,.speed-test tbody {display:block}
+        .speed-test thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+        .speed-test tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;padding:12px 0;border-top:1px solid var(--border-color)}
+        .speed-test td {border:none;padding:0}
+        .speed-test td::before {content:attr(data-label);display:block;color:var(--text-secondary);font-size:.73rem;margin-bottom:2px}
+        .speed-test td:first-child {grid-column:1/-1;font-weight:600}
+        .speed-test td:first-child::before {display:none}
+        #speed-records td:first-child small {display:inline-block;margin-left:10px;font-weight:400}
+    }
+    @container (max-width:640px) {
+        .speed-filters {row-gap:6px}
+        .speed-auto-filter,.speed-filters .speed-actions {grid-column:1/-1}
+        .speed-filters .speed-actions .btn:not(.btn-icon) {flex:1;padding-inline:8px}
+        .speed-manual {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+        .speed-manual .speed-actions {grid-column:1/-1}
+        .speed-test .form-control {font-size:1rem}
+        .speed-usage {flex-direction:column;gap:10px}
+        .speed-usage>div {flex:none}
+        .speed-usage>div+div {border:0;border-top:1px solid var(--border-color);padding:10px 0 0}
+        .speed-save-actions {align-items:flex-start;flex-direction:column}
+        .speed-save-actions .btn {width:100%}
+        .speed-test .speed-heading .speed-actions {width:100%}
+        .speed-test .speed-heading .speed-actions .btn {flex:1;font-size:.81rem;padding:8px}
+        .speed-summary {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}
+        .speed-summary>div:nth-child(odd) {border:0;padding:0 10px 0 0}
+        .speed-summary>div:nth-child(even) {padding:0 0 0 12px}
+        .speed-summary span {display:block}
+        #speed-chart {padding:12px}
+        #speed-chart figcaption strong {width:100%}
+        .speed-test tr {grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @container (max-width:480px) {
+        .speed-manual,.speed-filters {grid-template-columns:minmax(0,1fr)}
+        .speed-plan-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+        .speed-test .speed-foot {gap:6px}
+        .speed-options,.speed-usage {padding:12px}
+        #speed-history .btn {font-size:.8rem}
+        .speed-test .speed-heading .speed-actions .icon {display:none}
+    }
+    @container (max-width:330px) {
+        .speed-metrics dd {font-size:1.15rem}
+        .speed-summary>div:nth-child(n+3) span {min-height:3em}
+    }
+}
+@media print {
+    @page {size:A4 portrait;margin:13mm}
+    body:has(#speed-history:not([hidden])) {margin:0;padding:0;background:#fff;color:#161616}
+    body:has(#speed-history:not([hidden]))>:not(main),
+    main:has(#speed-history:not([hidden]))>:not(#speed-monitor),
+    #speed-monitor:has(#speed-history:not([hidden]))>:not(#speed-history),
+    #speed-history .speed-filters,#speed-history .speed-link,#speed-history .speed-pager {display:none!important}
+    main:has(#speed-history:not([hidden])) {padding:0;margin:0;width:100%;max-width:none}
+    #speed-monitor,#speed-history {margin:0;padding:0;border:none;container-type:normal}
+    #speed-monitor {--text-secondary:#444;--speed-eve:#a03c18;--speed-day:#136557;--brand:#8a2c15;--border-color:#ccc;--surface-color:white}
+    #speed-history h2,#speed-history h3 {break-after:avoid}
+    #speed-history tr,#speed-chart,.speed-summary {break-inside:avoid}
+    #speed-history table {font-size:8pt}
+    #speed-history th,#speed-history td {padding:5px 3px}
+    #speed-history th,#speed-history td small {font-size:7.4pt}
+    #speed-history thead {display:table-header-group}
+    #speed-history .speed-summary strong {font-size:13pt}
+    #speed-history .speed-note,#speed-history .speed-period-label {font-size:8.5pt}
+    #speed-history td .speed-source {font-size:0}
+    #speed-history td .speed-source::after {content:attr(href);font-size:7.2pt;line-height:1.2}
+}

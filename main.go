@@ -16,6 +16,7 @@ import (
 	"router/internal/gpt"
 	"router/internal/history"
 	"router/internal/inventory"
+	"router/internal/linehistory"
 	"router/internal/logstream"
 	"router/internal/notify"
 	"router/internal/panel"
@@ -79,19 +80,29 @@ func main() {
 	}
 	go ipReputation.StartMaintenance(context.Background())
 	var securityLog *securitychanges.Store
+	var lineStore *linehistory.Store
 	monitorCtx, stopMonitor := context.WithCancel(context.Background())
 	if journal != nil {
+		lineStore, err = linehistory.Open("history")
+		if err != nil {
+			clog.Errorf("Speed history unavailable: %v", err)
+		}
 		securityLog, err = securitychanges.Open("history")
 		if err != nil {
 			clog.Errorf("Security history unavailable: %v", err)
 		}
 	}
+	lineTests := panel.StartLineMonitor(monitorCtx, lineStore)
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-stop
 		signal.Stop(stop)
 		stopMonitor()
+		lineTests.Wait()
+		if lineStore != nil {
+			lineStore.Close()
+		}
 		if securityLog != nil {
 			securityLog.Close()
 		}
@@ -170,7 +181,7 @@ func main() {
 		panelHandler.SetHistory(journal)
 		panelHandler.StartSecurityLog(monitorCtx, securityLog)
 		panelHandler.SetLists(lists)
-		panelHandler.SetSpeedTest(panel.NewSpeedTest(strings.TrimSpace(os.Getenv("ROUTER_SPEEDTEST_BIN"))))
+		panelHandler.SetSpeedTest(lineTests)
 		panelHandler.SetPasskeys(passkeys)
 
 		// Serve static files
@@ -207,6 +218,7 @@ func main() {
 		panelMux.HandleFunc("/settings", panelHandler.Settings)
 		panelMux.HandleFunc("/stats/data", panelHandler.StatsData)
 		panelMux.HandleFunc("/stats/speedtest", panelHandler.SpeedTest)
+		panelMux.HandleFunc("/stats/speedtest/history", panelHandler.SpeedHistory)
 		panelMux.HandleFunc("/backups/data", panelHandler.BackupsData)
 		panelMux.HandleFunc("/backups/config", panelHandler.SaveBackupsConfig)
 		panelMux.HandleFunc("/backups/delete", panelHandler.DeleteBackupJob)
